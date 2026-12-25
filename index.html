@@ -1,0 +1,1756 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VALO Aim Lab 3D</title>
+<style>
+  :root { --ink: #0e1a22; --panel: #14242eee; --line: #2f4754; --text: #e9eeea; --dim: #9fb2b8; --hot: #ff5548; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ink); color: var(--text); font: 15px/1.45 "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+  #arena { position: relative; width: min(1100px, calc(100vw - 32px)); aspect-ratio: 16 / 9; min-height: 420px; margin: 32px auto; overflow: hidden; background: #000; user-select: none; -webkit-user-select: none; }
+  #arena.full { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; margin: 0; aspect-ratio: auto; min-height: 0; }
+  #arena canvas { display: block; }
+  [hidden] { display: none !important; }
+
+  #hud { position: absolute; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px #0009; }
+  #hud > div { position: absolute; }
+  #time { top: 14px; left: 50%; transform: translateX(-50%); font-size: 34px; font-weight: 700; }
+  #stats { top: 18px; left: 22px; display: grid; grid-template-columns: auto auto; gap: 2px 14px; }
+  #stats span { color: #dbe6e6; }
+  #health { bottom: 20px; left: 22px; font-size: 40px; font-weight: 700; line-height: 1; }
+  #health small, #gun small { display: block; font-size: 13px; font-weight: 500; margin-bottom: 4px; }
+  #gun { bottom: 20px; right: 22px; font-size: 26px; font-weight: 700; line-height: 1; text-align: right; }
+  #abilities { bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
+  .ability { width: 116px; padding: 7px 9px; background: #14242ecc; border-bottom: 3px solid #6fe3c8; font-size: 12px; line-height: 1.25; }
+  .ability b { display: flex; justify-content: space-between; font-size: 17px; }
+  .ability.wait { border-color: var(--line); color: var(--dim); }
+  .ability.active { background: #6fe3c8; color: #08211d; text-shadow: none; }
+  #crosshair { --c: var(--cross-color, #7dffe0); --arm: 32%; left: 50%; top: 50%; width: var(--cross-size, 22px); height: var(--cross-size, 22px); transform: translate(-50%, -50%);
+    background: linear-gradient(var(--c), var(--c)) 50% 0 / 2px var(--arm), linear-gradient(var(--c), var(--c)) 50% 100% / 2px var(--arm),
+      linear-gradient(var(--c), var(--c)) 0 50% / var(--arm) 2px, linear-gradient(var(--c), var(--c)) 100% 50% / var(--arm) 2px; background-repeat: no-repeat; }
+  #marker { left: 50%; top: 50%; width: 30px; height: 30px; transform: translate(-50%, -50%) rotate(45deg); opacity: 0;
+    background: linear-gradient(currentColor, currentColor) 50% 0 / 2px 9px, linear-gradient(currentColor, currentColor) 50% 100% / 2px 9px,
+      linear-gradient(currentColor, currentColor) 0 50% / 9px 2px, linear-gradient(currentColor, currentColor) 100% 50% / 9px 2px; background-repeat: no-repeat; }
+  #hurt { position: absolute; inset: 0; opacity: 0; pointer-events: none; box-shadow: inset 0 0 140px 30px #e0261a; }
+  #scope { position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(#000, #000) 50% 0 / 2px 100% no-repeat, linear-gradient(#000, #000) 0 50% / 100% 2px no-repeat,
+      radial-gradient(circle at center, transparent 41vh, #000 41.4vh); }
+  #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+
+  .panel { z-index: 5; position: absolute; inset: 0; display: grid; place-content: safe center; justify-items: start; gap: 14px; padding: 24px; background: #0e1a22d9; overflow: auto; }
+  .panel h1 { margin: 0; font-size: clamp(34px, 5vw, 58px); line-height: 1; letter-spacing: -.02em; }
+  .panel h2 { margin: 0; font-size: 28px; }
+  .panel p { margin: 0; max-width: 56ch; color: #c6d3d5; }
+  .keys { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 6px 14px; margin: 0; }
+  .keys dt { font-weight: 700; } .keys dd { margin: 0; color: #c6d3d5; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  button { font: inherit; font-weight: 600; color: var(--text); background: #21394680; border: 1px solid #54707c; padding: 10px 20px; cursor: pointer; }
+  button:hover { background: #2c4a59; }
+  button:focus-visible { outline: 3px solid #7dffe0; outline-offset: 2px; }
+  button.go { background: var(--hot); border-color: var(--hot); color: #1c0603; }
+  button.go:hover { background: #ff7468; }
+  .start { display: flex; gap: 24px 56px; align-items: start; flex-wrap: wrap; }
+  .start > div { display: grid; gap: 14px; justify-items: start; }
+  .modes { max-width: 520px; }
+  .modes button { padding: 7px 14px; }
+  .modes button[aria-pressed="true"] { border-color: #6fe3c8; box-shadow: inset 0 -3px #6fe3c8; }
+  #history table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  #history th, #history td { padding: 3px 14px 3px 0; text-align: left; font-weight: 400; white-space: nowrap; }
+  #history th { color: #c6d3d5; border-bottom: 1px solid var(--line); }
+  #history .result { gap: 6px 28px; } #history .result dd { font-size: 24px; }
+  #settingsPanel { background: var(--ink); }
+  .settings { display: grid; grid-template-columns: auto minmax(160px, 260px) 5ch; gap: 14px 18px; align-items: center; }
+  .settings input { accent-color: #6fe3c8; justify-self: start; }
+  .settings input[type=range] { width: 100%; }
+  .settings input[type=checkbox] { width: 22px; height: 22px; }
+
+  #touch { position: absolute; inset: 0; z-index: 2; touch-action: none; }
+  #touch button { position: absolute; width: 58px; height: 58px; padding: 0; border-radius: 50%; background: #14242e99; border-color: #dbe6e666; font-size: 12px; touch-action: none; }
+  #touch [data-touch=fire] { right: calc(26px + env(safe-area-inset-right)); bottom: 74px; width: 88px; height: 88px; background: #ff5548aa; font-size: 16px; }
+  #touch [data-touch=aim] { right: calc(128px + env(safe-area-inset-right)); bottom: 88px; }
+  #touch [data-touch=reload] { right: calc(98px + env(safe-area-inset-right)); bottom: 164px; }
+  #touch [data-touch=pause] { right: calc(16px + env(safe-area-inset-right)); top: 12px; }
+  #touch [data-touch=weapon] { right: calc(82px + env(safe-area-inset-right)); top: 12px; }
+  #touch [data-touch=agent] { right: calc(148px + env(safe-area-inset-right)); top: 12px; }
+  #stick { position: absolute; width: 110px; height: 110px; margin: -55px 0 0 -55px; border: 2px solid #dbe6e680; border-radius: 50%; pointer-events: none; }
+  #stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: #dbe6e6aa; }
+  #rotate { display: none; z-index: 9; }
+  .only-touch { display: none; }
+  .touch .only-touch { display: block; }
+  .touch .only-keys { display: none; }
+  .touch #abilities { z-index: 3; pointer-events: auto; bottom: 10px; gap: 6px; }
+  .touch .ability { width: 62px; height: 52px; touch-action: none; }
+  .touch .ability i { display: none; }
+  .touch #health { left: calc(22px + env(safe-area-inset-left)); }
+  .touch #gun { right: calc(26px + env(safe-area-inset-right)); bottom: 14px; }
+  @media (orientation: portrait) { .touch #rotate { display: grid; } }
+  .result { display: grid; grid-template-columns: repeat(3, auto); gap: 12px 36px; margin: 0; }
+  .result dt { color: #c6d3d5; } .result dd { margin: 0; font-size: 28px; font-weight: 700; }
+  .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; width: min(1000px, calc(100vw - 80px)); max-width: 100%; }
+  .groups h3 { margin: 0 0 6px; font-size: 14px; color: #c6d3d5; }
+  .groups button { display: block; width: 100%; margin-bottom: 6px; padding: 8px 12px; text-align: left; }
+  .groups button small { display: block; font-weight: 400; color: #c6d3d5; }
+  .groups button[aria-pressed="true"] { border-color: #6fe3c8; box-shadow: inset 4px 0 #6fe3c8; }
+  @media (max-height: 480px) {
+    #arena { width: 100vw; height: 100vh; height: 100dvh; min-height: 0; margin: 0; aspect-ratio: auto; }
+    .panel { padding: 14px 24px; gap: 10px; }
+    .panel h1 { font-size: 30px; }
+    .panel h2 { font-size: 22px; }
+    .start > div { gap: 9px; }
+    .settings { gap: 8px 18px; }
+    .groups { grid-template-columns: repeat(6, 1fr); gap: 8px; width: calc(100vw - 48px); }
+    .groups button { padding: 5px 8px; margin-bottom: 4px; font-size: 13px; }
+    .groups button small { display: none; }
+    #history tbody tr:nth-child(n+5) { display: none; }
+  }
+</style>
+</head>
+<body>
+<main id="arena">
+  <div id="scope" hidden></div>
+  <div id="hurt"></div>
+  <div id="hud" hidden>
+    <div id="stats"><span>Skor</span><b id="score"></b><span>İsabet</span><b id="accuracy"></b><span>HS</span><b id="hs"></b></div>
+    <div id="time"></div>
+    <div id="crosshair"></div>
+    <div id="marker"></div>
+    <div id="health"><small>Can</small><span id="hp"></span></div>
+    <div id="abilities"></div>
+    <div id="gun"><small id="gunName"></small><span id="ammo"></span></div>
+  </div>
+  <div id="flash"></div>
+
+  <section class="panel" id="startPanel">
+    <div class="start">
+      <div>
+        <h1>VALO Aim Lab 3D</h1>
+        <p>60 saniyede olabildiğince çok bot düşür. Kafadan öldürme 150, diğerleri 100 puan.</p>
+        <p class="only-touch">Sol yarıda parmağını sürükle: yürü. Sağ yarıda sürükle: bak. Ateşe basılı tutup sürükleyerek nişanını düzelt.</p>
+        <dl class="keys only-keys">
+          <dt>W A S D</dt><dd>Yürü</dd><dt>Sol tık</dt><dd>Ateş et</dd>
+          <dt>R</dt><dd>Doldur</dd><dt>Sağ tık</dt><dd>Nişan al</dd>
+          <dt>B</dt><dd>Silah seç</dd><dt>F3 veya N</dt><dd>Ajan seç</dd>
+          <dt>Q E C X</dt><dd>Yetenekler</dd><dt>Esc</dt><dd>Duraklat</dd>
+        </dl>
+        <div class="row modes" id="modes"></div>
+        <p id="modeInfo"></p>
+        <div class="row"><button class="go" data-do="start">Antrenmanı başlat</button><button data-do="settings">Ayarlar</button></div>
+      </div>
+      <div id="history" hidden></div>
+    </div>
+  </section>
+
+  <section class="panel" id="pausePanel" hidden>
+    <h2>Duraklatıldı</h2>
+    <p>Devam etmek için tıkla.</p>
+    <div class="row"><button class="go" data-do="resume">Devam et</button><button data-do="settings">Ayarlar</button><button data-do="end">Bitir</button><button data-do="reset">Sıfırla</button></div>
+  </section>
+
+  <section class="panel" id="resultPanel" hidden>
+    <h2>Antrenman bitti</h2>
+    <dl class="result" id="result"></dl>
+    <div class="row"><button class="go" data-do="start">Tekrar oyna</button><button data-do="reset">Sıfırla</button></div>
+  </section>
+
+  <section class="panel" id="menuPanel" hidden>
+    <h2 id="menuTitle"></h2>
+    <div class="groups" id="menuItems"></div>
+    <div class="row"><button data-do="closeMenu">Kapat</button></div>
+  </section>
+
+  <section class="panel" id="settingsPanel" hidden>
+    <h2>Ayarlar</h2>
+    <div class="settings" id="settings">
+      <label for="sensitivity">Hassasiyet</label><input type="range" id="sensitivity" min="0.2" max="3" step="0.05"><output></output>
+      <label for="fov">Görüş açısı</label><input type="range" id="fov" min="60" max="100" step="1"><output></output>
+      <label for="volume">Ses</label><input type="range" id="volume" min="0" max="1" step="0.05"><output></output>
+      <label for="size">Nişangâh boyu</label><input type="range" id="size" min="10" max="40" step="1"><output></output>
+      <label for="color">Nişangâh rengi</label><input type="color" id="color"><output></output>
+      <label for="shadows">Gölgeler</label><input type="checkbox" id="shadows"><output></output>
+    </div>
+    <div class="row"><button class="go" data-do="closeSettings">Tamam</button><button data-do="defaults">Varsayılana dön</button></div>
+  </section>
+
+  <div id="touch" hidden>
+    <div id="stick" hidden><i></i></div>
+    <button data-touch="fire">Ateş</button><button data-touch="aim">Nişan</button><button data-touch="reload">Doldur</button>
+    <button data-touch="agent">Ajan</button><button data-touch="weapon">Silah</button><button data-touch="pause">Durdur</button>
+  </div>
+  <div class="panel" id="rotate"><h2>Telefonu yan çevir</h2></div>
+
+  <section class="panel" id="errorPanel" role="alert" hidden><h2 id="errorText"></h2></section>
+</main>
+
+<script id="logic">
+// Saf oyun kuralları: DOM ve Three.js bilmez, tests/logic.test.mjs doğrudan çalıştırır.
+globalThis.Logic = (() => {
+  const gun = (name, cls, head, body, legs, pellets, mag, rate, reload, auto = false, zoom = 1, scope = false) =>
+    ({ name, cls, head, body, legs, pellets, mag, rate, reload, auto, zoom, scope })
+  // shortcut: hasar değerleri yaklaşık, güncel Valorant yamasıyla karşılaştırılmadı; birebir denge istenirse güncelle
+  const WEAPONS = {
+    classic: gun('Classic', 'Tabanca', 78, 26, 22, 1, 12, 6.75, 1.75),
+    shorty: gun('Shorty', 'Tabanca', 22, 11, 9, 15, 2, 3.3, 1.75),
+    frenzy: gun('Frenzy', 'Tabanca', 78, 26, 22, 1, 15, 10, 1.5, true),
+    ghost: gun('Ghost', 'Tabanca', 105, 30, 25, 1, 13, 6.75, 1.5),
+    sheriff: gun('Sheriff', 'Tabanca', 159, 55, 46, 1, 6, 4, 2.25),
+    stinger: gun('Stinger', 'Hafif makineli', 67, 27, 22, 1, 20, 16, 2.25, true, 1.15),
+    spectre: gun('Spectre', 'Hafif makineli', 78, 26, 22, 1, 30, 13.3, 2.25, true, 1.15),
+    bucky: gun('Bucky', 'Pompalı', 40, 20, 17, 15, 5, 1.1, 2.5),
+    judge: gun('Judge', 'Pompalı', 34, 17, 14, 12, 5, 3.5, 2.2, true),
+    bulldog: gun('Bulldog', 'Tüfek', 115, 35, 29, 1, 24, 10, 2.5, true, 1.25),
+    guardian: gun('Guardian', 'Tüfek', 195, 65, 48, 1, 12, 5.25, 2.5, false, 1.5),
+    phantom: gun('Phantom', 'Tüfek', 156, 39, 33, 1, 30, 11, 2.5, true, 1.25),
+    vandal: gun('Vandal', 'Tüfek', 160, 40, 34, 1, 25, 9.75, 2.5, true, 1.25),
+    marshal: gun('Marshal', 'Keskin nişancı', 202, 101, 85, 1, 5, 1.5, 2.5, false, 3.5, true),
+    outlaw: gun('Outlaw', 'Keskin nişancı', 238, 140, 119, 1, 2, 2.75, 3.8, false, 3.5, true),
+    operator: gun('Operator', 'Keskin nişancı', 255, 150, 120, 1, 5, 0.6, 3.7, false, 2.5, true),
+    ares: gun('Ares', 'Ağır', 72, 30, 25, 1, 50, 13, 3.25, true, 1.25),
+    odin: gun('Odin', 'Ağır', 95, 38, 32, 1, 100, 12, 5, true, 1.25),
+  }
+  const shotDamage = (id, part, bonus = 0) => WEAPONS[id][part] + bonus
+
+  function moveVector(keys, yaw) {
+    const f = (keys.w ? 1 : 0) - (keys.s ? 1 : 0), r = (keys.d ? 1 : 0) - (keys.a ? 1 : 0)
+    const len = Math.hypot(f, r) || 1, sin = Math.sin(yaw), cos = Math.cos(yaw)
+    return { x: (-sin * f + cos * r) / len, z: (-cos * f - sin * r) / len }
+  }
+  const dashVector = (key, yaw) => moveVector({ [key]: true }, yaw)
+  const clampDt = (dt) => Math.min(dt, 0.05)
+
+  // Her eksen baştan sona taranır; böylece hızlı dash ince duvarın içinden atlayamaz.
+  // EPS: tam sınırda duran karakter, yuvarlama hatası yüzünden "içeride" sayılıp engeli geçmesin.
+  const EPS = 1e-6
+  function resolveMove(pos, delta, boxes, radius) {
+    let x = pos.x + delta.x, z = pos.z + delta.z
+    for (const b of boxes) {
+      if (pos.z <= b.minZ - radius + EPS || pos.z >= b.maxZ + radius - EPS) continue
+      if (delta.x > 0 && pos.x <= b.minX - radius + EPS) x = Math.min(x, b.minX - radius)
+      if (delta.x < 0 && pos.x >= b.maxX + radius - EPS) x = Math.max(x, b.maxX + radius)
+    }
+    for (const b of boxes) {
+      if (x <= b.minX - radius + EPS || x >= b.maxX + radius - EPS) continue
+      if (delta.z > 0 && pos.z <= b.minZ - radius + EPS) z = Math.min(z, b.minZ - radius)
+      if (delta.z < 0 && pos.z >= b.maxZ + radius - EPS) z = Math.max(z, b.maxZ + radius)
+    }
+    return { x, z }
+  }
+  const boxAround = (x, z, half) => ({ minX: x - half, maxX: x + half, minZ: z - half, maxZ: z + half })
+  const speedAt = (pos, zones) => zones.some((s) => Math.hypot(pos.x - s.x, pos.z - s.z) < s.r) ? 2.1 : 5.5
+  const heal = (hp, amount) => Math.min(100, hp + amount)
+
+  const zoomFov = (fov, zoom) => Math.atan(Math.tan(fov * Math.PI / 360) / zoom) * 360 / Math.PI
+  const botHitChance = (distance, moving) => Math.max(0.1, 0.45 - 0.012 * distance) / (moving ? 2 : 1)
+
+  // Engel ölçüleri (m); modeller tam bu kutuya oturtulur, çarpışma da aynı kutudur.
+  const PROPS = {
+    crateLong: { w: 3, d: 2, h: 2.15 },
+    crateBig: { w: 2.1, d: 2.1, h: 2.15 },
+    panel: { w: 2.8, d: 0.8, h: 2.6 },
+    chest: { w: 1.7, d: 1.05, h: 1.15 },
+    canisters: { w: 1.9, d: 1.25, h: 1 },
+    capsule: { w: 0.85, d: 0.85, h: 1.45 },
+  }
+  const TALL = Object.keys(PROPS).filter((id) => PROPS[id].h > 2), LOW = Object.keys(PROPS).filter((id) => PROPS[id].h <= 2)
+  // Arası 1.2 m'den dar olmayan 4 yüksek, 4 alçak engel; takılan dizilim atılıp baştan denenir.
+  function randomCover(random) {
+    for (;;) {
+      const cover = []
+      for (let tries = 0; tries < 200 && cover.length < 8; tries++) {
+        const ids = cover.length % 2 ? LOW : TALL, id = ids[Math.floor(random() * ids.length)], { w, d, h } = PROPS[id], turn = id !== 'panel' && random() < 0.5 // ince panel yan dönerse bot saklanamaz
+        const c = { id, turn, x: random() * 21 - 10.5, z: -4.5 - random() * 27, w: turn ? d : w, d: turn ? w : d, h }
+        const free = (b) => Math.max(Math.abs(c.x - b.x) - (c.w + b.w) / 2, Math.abs(c.z - b.z) - (c.d + b.d) / 2) >= 1.2
+        if (c.z + c.d / 2 <= -3 && cover.every(free)) cover.push(c)
+      }
+      if (cover.length === 8) return cover
+    }
+  }
+
+  // Yürünecek düz yol, yarıçap kadar şişirilmiş kutulara değiyor mu
+  function pathClear(from, to, boxes, radius) {
+    const n = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 0.2)
+    for (let i = 1; i <= n; i++) {
+      const x = from.x + (to.x - from.x) * i / n, z = from.z + (to.z - from.z) * i / n
+      if (boxes.some((b) => x > b.minX - radius && x < b.maxX + radius && z > b.minZ - radius && z < b.maxZ + radius)) return false
+    }
+    return true
+  }
+  // phase 0..1: ilk 0.6'da ayak yerde ve geriye kayar, kalanında havadan öne gelir
+  const STANCE = 0.6
+  function footStep(phase) {
+    if (phase <= STANCE) return { along: 0.5 - phase / STANCE, lift: 0 }
+    const t = (phase - STANCE) / (1 - STANCE)
+    return { along: -0.5 + t * t * (3 - 2 * t), lift: Math.sin(t * Math.PI) }
+  }
+
+  // [zaman, değer] listesinde yumuşak geçiş
+  function track(keys, p) {
+    let i = 0
+    while (i < keys.length - 2 && p > keys[i + 1][0]) i++
+    const [t0, a] = keys[i], [t1, b] = keys[i + 1], t = Math.max(0, Math.min(1, (p - t0) / (t1 - t0))), mix = t * t * (3 - 2 * t)
+    return { a, b, mix }
+  }
+  const trackValue = (keys, p) => { const { a, b, mix } = track(keys, p); return a + (b - a) * mix }
+  // Doldurma hareketi, p: 0..1. shells > 0: şarjör yerine tek tek fişek basılır.
+  function reloadPose(p, shells = 0) {
+    let hand = [[0, 'fore'], [0.14, 'mag'], [0.3, 'out'], [0.44, 'out'], [0.62, 'mag'], [0.73, 'bolt'], [0.8, 'pull'], [0.87, 'bolt'], [1, 'fore']]
+    if (shells) {
+      hand = [[0, 'fore']]
+      for (let i = 0; i < shells; i++) hand.push([0.12 + 0.66 * i / shells, 'out'], [0.12 + 0.66 * (i + 0.7) / shells, 'mag'])
+      hand.push([1, 'fore'])
+    }
+    const { a: from, b: to, mix } = track(hand, p)
+    return { from, to, mix,
+      tilt: trackValue([[0, 0], [0.14, 1], [0.7, 1], [1, 0]], p),
+      mag: shells ? 0 : trackValue([[0.14, 0], [0.3, 1], [0.44, 1], [0.62, 0]], p),
+      bolt: trackValue([[0.73, 0], [0.8, 1], [0.87, 0]], p) }
+  }
+
+  const newAmmo = (id) => ({ rounds: WEAPONS[id].mag, reloadLeft: 0 })
+  function tryShoot(a) {
+    if (a.reloadLeft > 0 || a.rounds === 0) return false
+    a.rounds--
+    return true
+  }
+  function startReload(a, id) { if (a.reloadLeft === 0 && a.rounds < WEAPONS[id].mag) a.reloadLeft = WEAPONS[id].reload }
+  function tickReload(a, id, dt) {
+    if (a.reloadLeft === 0) return
+    a.reloadLeft = Math.max(0, a.reloadLeft - dt)
+    if (a.reloadLeft === 0) a.rounds = WEAPONS[id].mag
+  }
+
+  function parseHistory(text) {
+    let list
+    try { list = JSON.parse(text) } catch { return [] }
+    if (!Array.isArray(list)) return []
+    return list.filter((r) => r && ['score', 'accuracy', 'hsPct', 'avgReaction'].every((k) => Number.isFinite(r[k])))
+  }
+  const addRecord = (history, record) => [record, ...history].slice(0, 50)
+
+  const DEFAULT_SETTINGS = { sensitivity: 1, fov: 75, volume: 0.6, size: 22, color: '#7dffe0', shadows: true }
+  const LIMITS = { sensitivity: [0.2, 3], fov: [60, 100], volume: [0, 1], size: [10, 40] }
+  function parseSettings(text) {
+    let raw
+    try { raw = JSON.parse(text) } catch { /* bozuk kayıt varsayılana döner */ }
+    const out = { ...DEFAULT_SETTINGS }
+    if (!raw) return out
+    for (const [k, [min, max]] of Object.entries(LIMITS)) if (Number.isFinite(raw[k]) && raw[k] >= min && raw[k] <= max) out[k] = raw[k]
+    if (/^#[0-9a-f]{6}$/i.test(raw.color)) out.color = raw.color
+    if (typeof raw.shadows === 'boolean') out.shadows = raw.shadows
+    return out
+  }
+  // Ekranda aşağı +y. Eksen, sapmanın %38'ini (22.5 derece) geçince basılı sayılır: sekiz eşit yön.
+  function stickKeys(dx, dy, dead) {
+    const len = Math.hypot(dx, dy)
+    if (len < dead) return { w: false, a: false, s: false, d: false }
+    const x = dx / len, y = dy / len
+    return { w: y < -0.38, s: y > 0.38, a: x < -0.38, d: x > 0.38 }
+  }
+
+  const newSession = () => ({ shots: 0, hits: 0, heads: 0, kills: 0, score: 0, deaths: 0, reactions: [] })
+  function recordShot(s, { hit, head }) { s.shots++; if (hit) s.hits++; if (head) s.heads++ }
+  function recordKill(s, { head, reaction }) { s.kills++; s.score += head ? 150 : 100; s.reactions.push(reaction) }
+  const summary = (s) => ({
+    accuracy: s.shots ? s.hits / s.shots * 100 : 0,
+    hsPct: s.hits ? s.heads / s.hits * 100 : 0,
+    avgReaction: s.reactions.length ? s.reactions.reduce((a, b) => a + b, 0) / s.reactions.length : 0,
+  })
+
+  return { FLOOR_Y: -1.6, WEAPONS, shotDamage, moveVector, dashVector, clampDt, resolveMove, boxAround, zoomFov, botHitChance, PROPS, randomCover, pathClear, footStep, STANCE, reloadPose, DEFAULT_SETTINGS, parseSettings, stickKeys, newAmmo, tryShoot, startReload, tickReload, parseHistory, addRecord, speedAt, heal, newSession, recordShot, recordKill, summary }
+})()
+</script>
+<script src="assets/guns.js"></script>
+<script src="assets/models.js"></script>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/" } }</script>
+<script type="module">
+const L = globalThis.Logic, { FLOOR_Y, WEAPONS } = L
+const $ = (id) => document.getElementById(id)
+const arena = $('arena')
+
+function fatal(message, error) {
+  $('errorText').textContent = message
+  $('errorPanel').hidden = false
+  throw error
+}
+const [T, { GLTFLoader }, { clone: cloneSkinned }, { toCreasedNormals }] = await Promise.all([import('three'),
+  import('three/addons/loaders/GLTFLoader.js'), import('three/addons/utils/SkeletonUtils.js'),
+  import('three/addons/utils/BufferGeometryUtils.js')]).catch((e) => fatal('Three.js yüklenemedi, internet bağlantını kontrol et.', e))
+if (!globalThis.GUN_MODELS || !globalThis.MODELS) fatal('assets klasöründeki modeller bulunamadı. index.html ile assets klasörü yan yana durmalı.', new Error('model dosyası yok'))
+const models = {}
+await Promise.all(Object.entries(MODELS).map(async ([id, data]) => {
+  models[id] = await new GLTFLoader().parseAsync(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer, '')
+})).catch((e) => fatal('3D modeller açılamadı.', e))
+const BOT_IDS = ['swat', 'scifi', 'punk']
+for (const [id, { scene: model }] of Object.entries(models)) {
+  model.traverse((m) => {
+    if (!m.isMesh) return
+    m.castShadow = m.receiveShadow = true
+    const material = m.material
+    if (/^(Accent|Light|Visor)$/.test(material.name)) material.emissive.copy(material.color).multiplyScalar(0.55)
+    if (!BOT_IDS.includes(id)) return
+    material.roughness = 0.8
+    material.metalness = 0
+    // Düşmanın kenarında kırmızı ışık: kalabalık arka planda seçilsin
+    material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>',
+        'outgoingLight += vec3(1.0, 0.12, 0.1) * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0) * 0.7;\n#include <opaque_fragment>')
+    }
+  })
+}
+let renderer
+try { renderer = new T.WebGLRenderer({ antialias: true }) } catch (e) { fatal('Tarayıcın WebGL açamadı. Donanım hızlandırmayı kontrol et.', e) }
+
+const EYE = FLOOR_Y + 1.6, RADIUS = 0.35, DURATION = 60, BOT_HP = 150, BOT_RADIUS = 0.3
+const game = {
+  phase: 'idle', menu: null, hp: 100, time: DURATION, clock: 0,
+  pos: { x: 0, z: 0 }, height: 0, vy: 0, yaw: 0, pitch: 0, keys: {}, trigger: false, aiming: false, moving: false, cooldown: 0,
+  weapon: 'vandal', agent: 'jett', cooldowns: {}, armed: false, dash: null, bladeBonus: 0, flash: 0, hurt: 0, rebirth: null, mode: 'free', botSpeed: 2, botFire: true, ammo: {},
+  session: L.newSession(), bots: [], slowZones: [], locked: false,
+}
+window.game = game
+
+/* ---------- Ayarlar ---------- */
+const SETTINGS_KEY = 'valo-aim-lab-settings'
+let touchMode = matchMedia('(pointer: coarse)').matches
+let saved = null
+try { saved = localStorage.getItem(SETTINGS_KEY) } catch { /* depolama kapalıysa varsayılanlar kullanılır */ }
+const settings = L.parseSettings(saved)
+if (saved === null && touchMode) settings.shadows = false // telefonda kare hızı için
+
+const MODES = {
+  free: { name: 'Serbest', info: 'Botlar gezer ve ateş eder.', speed: 2, fire: true },
+  static: { name: 'Sabit', info: 'Botlar durur ve ateş etmez.', speed: 0, fire: false },
+  strafe: { name: 'Sağa sola', info: 'Botlar 3 metre sağa ve sola yürür, ateş eder.', speed: 2, fire: true },
+  cover: { name: 'Siper', info: 'Botlar engelin arkasından çıkar, ateş eder ve geri saklanır.', speed: 3, fire: true },
+  random: { name: 'Rastgele mesafe', info: 'Botlar 10-30 metrede çıkar, 2 saniyede vurmazsan yer değiştirir.', speed: 0, fire: true },
+}
+
+/* ---------- Sahne ---------- */
+renderer.setPixelRatio(Math.min(devicePixelRatio, touchMode ? 1.5 : 2))
+renderer.shadowMap.enabled = true
+renderer.autoClear = false
+arena.prepend(renderer.domElement)
+
+const scene = new T.Scene()
+scene.fog = new T.Fog(0x9fc4cf, 30, 75)
+const camera = new T.PerspectiveCamera(settings.fov, 16 / 9, 0.05, 150)
+camera.rotation.order = 'YXZ'
+scene.add(new T.HemisphereLight(0xe8f6ff, 0x6d6a5c, 2.1))
+const sun = new T.DirectionalLight(0xfff0d8, 2.4)
+sun.position.set(12, 22, 6)
+sun.target.position.set(0, FLOOR_Y, -14)
+sun.castShadow = true
+sun.shadow.mapSize.set(2048, 2048)
+Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, far: 70 })
+sun.shadow.bias = -0.0005
+sun.shadow.normalBias = 0.03
+scene.add(sun, sun.target)
+
+const std = (color, extra) => new T.MeshStandardMaterial({ color, roughness: 0.85, ...extra })
+function box(w, h, d, material, x = 0, y = 0, z = 0) {
+  const m = new T.Mesh(new T.BoxGeometry(w, h, d), material)
+  m.position.set(x, y, z)
+  return m
+}
+
+function canvasTexture(w, h, draw) {
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  draw(c.getContext('2d'))
+  const t = new T.CanvasTexture(c)
+  t.colorSpace = T.SRGBColorSpace
+  return t
+}
+// Lekeli beton; lines çizim üstüne derz ekler.
+function concrete(base, lines) {
+  const t = canvasTexture(512, 512, (g) => {
+    g.fillStyle = base
+    g.fillRect(0, 0, 512, 512)
+    for (let i = 0; i < 9000; i++) {
+      g.fillStyle = Math.random() < 0.5 ? '#0000000a' : '#ffffff0a'
+      const size = 0.6 + Math.random() ** 8 * 14
+      g.beginPath()
+      g.arc(Math.random() * 512, Math.random() * 512, size, 0, 7)
+      g.fill()
+    }
+    g.strokeStyle = '#0000003d'
+    g.lineWidth = 3
+    lines(g)
+  })
+  t.wrapS = t.wrapT = T.RepeatWrapping
+  t.anisotropy = 8
+  return t
+}
+const floorMap = concrete('#b3ab98', (g) => { g.strokeRect(0, 0, 256, 256); g.strokeRect(256, 256, 256, 256); g.strokeRect(0, 0, 512, 512) })
+floorMap.repeat.set(10, 10)
+const floor = new T.Mesh(new T.PlaneGeometry(60, 60), std(0xffffff, { map: floorMap }))
+floor.rotation.x = -Math.PI / 2
+floor.position.set(0, FLOOR_Y, -14)
+floor.receiveShadow = true
+scene.add(floor)
+
+// Oyuncuyu ve mermiyi durduran her şey; Box3 ile aynı köşeler, x-z düzleminde.
+const obstacles = game.obstacles = []
+function addObstacle(mesh) {
+  scene.add(mesh)
+  const b = new T.Box3().setFromObject(mesh)
+  const o = { maxY: b.max.y, minX: b.min.x, maxX: b.max.x, minZ: b.min.z, maxZ: b.max.z, mesh }
+  obstacles.push(o)
+  return o
+}
+const wallMat = std(0x55727a), trimMat = std(0xe4ddca)
+const wallMap = concrete('#5a7880', (g) => { g.strokeRect(0, 0, 512, 512); g.fillStyle = '#e0a03a'; g.fillRect(0, 440, 512, 26) })
+for (const [w, h, d, x, z] of [[30, 7, 1, 0, -35.5], [1, 3.2, 43, -14.5, -14], [1, 3.2, 43, 14.5, -14], [30, 3.2, 1, 0, 7.5]]) {
+  const map = wallMap.clone()
+  map.repeat.set(Math.max(w, d) / 4, h / 3.2)
+  const wall = box(w, h, d, std(0xffffff, { map }), x, FLOOR_Y + h / 2, z)
+  wall.receiveShadow = true
+  addObstacle(wall)
+  scene.add(box(w + 0.1, 0.18, d + 0.1, trimMat, x, FLOOR_Y + h, z))
+}
+
+// Sütunlar yan duvar boyunca; rastgele engellerin alanı (|x| < 12.1) dışında kalır.
+for (const z of [-5, -13, -21, -29]) {
+  for (const x of [-13.4, 13.4]) {
+    const pillar = fitProp('column', { w: 0.8, d: 0.8, h: 5 })
+    pillar.position.set(x, FLOOR_Y, z)
+    addObstacle(pillar)
+  }
+  if (z === -5) continue // en öndeki kiriş süre göstergesinin arkasına denk geliyor
+  const beam = box(27.6, 0.35, 0.5, wallMat, 0, FLOOR_Y + 5.17, z)
+  beam.castShadow = true
+  scene.add(beam, box(20, 0.06, 0.16, new T.MeshBasicMaterial({ color: 0xfff3d6 }), 0, FLOOR_Y + 4.97, z))
+}
+
+const sky = new T.Mesh(new T.SphereGeometry(120, 24, 16), new T.MeshBasicMaterial({ side: T.BackSide, fog: false,
+  map: canvasTexture(4, 256, (g) => {
+    const fill = g.createLinearGradient(0, 0, 0, 256)
+    fill.addColorStop(0, '#3f7f9c')
+    fill.addColorStop(0.36, '#86b6c6')
+    fill.addColorStop(0.5, '#e9dcc0')
+    g.fillStyle = fill
+    g.fillRect(0, 0, 4, 256)
+  }) }))
+scene.add(sky)
+
+// Mesafe başlangıç noktasından (z = 0) ölçülür.
+for (const m of [10, 20, 30]) {
+  const line = new T.Mesh(new T.PlaneGeometry(28, 0.12), new T.MeshBasicMaterial({ color: 0xc2452f }))
+  const label = new T.Mesh(new T.PlaneGeometry(2.4, 1.2), new T.MeshBasicMaterial({ transparent: true, depthWrite: false,
+    map: canvasTexture(256, 128, (g) => {
+      g.fillStyle = '#c2452f'
+      g.font = '700 96px "Avenir Next", "Segoe UI", sans-serif'
+      g.textAlign = 'center'
+      g.fillText(`${m}m`, 128, 98)
+    }) }))
+  line.position.set(0, FLOOR_Y + 0.008, -m)
+  label.position.set(1.5, FLOOR_Y + 0.012, -m + 0.8)
+  for (const x of [line, label]) { x.rotation.x = -Math.PI / 2; scene.add(x) }
+}
+
+// Modeli verilen ölçüye oturtur; dönen grubun orijini taban ortasıdır.
+function fitProp(id, { w, d, h }) {
+  const model = models[id].scene.clone(), wrap = new T.Group()
+  const size = new T.Box3().setFromObject(model, true).getSize(new T.Vector3())
+  model.scale.multiply(new T.Vector3(w / size.x, h / size.y, d / size.z))
+  const b = new T.Box3().setFromObject(model, true)
+  model.position.x -= (b.min.x + b.max.x) / 2
+  model.position.y -= b.min.y
+  model.position.z -= (b.min.z + b.max.z) / 2
+  return wrap.add(model)
+}
+let covers = []
+function buildCover() {
+  for (const o of covers) { obstacles.splice(obstacles.indexOf(o), 1); scene.remove(o.mesh) }
+  covers = L.randomCover(Math.random).map(({ id, turn, x, z }) => {
+    const prop = fitProp(id, L.PROPS[id])
+    if (id === 'panel') { // model tek yüzlü, iki tane sırt sırta konur
+      prop.children[0].scale.z /= 2
+      prop.children[0].position.z = L.PROPS.panel.d / 4
+      const back = prop.children[0].clone()
+      prop.add(new T.Group().add(back))
+      prop.children[1].rotation.y = Math.PI
+    }
+    prop.position.set(x, FLOOR_Y, z)
+    if (turn) prop.rotation.y = Math.PI / 2
+    return addObstacle(prop)
+  })
+}
+// Yan duvarların arkasında, yalnızca duvarın üstünden görünen konteyner sırası
+for (let i = 0; i < 12; i++) {
+  const c = fitProp(i % 3 ? 'containerRed' : 'containerGreen', { w: 5.7, d: 2.6, h: 2.6 })
+  c.position.set(i % 2 ? 17.5 : -17.5, FLOOR_Y + 2.6, 2 - Math.floor(i / 2) * 6.4)
+  c.rotation.y = Math.PI / 2
+  scene.add(c)
+}
+buildCover()
+
+/* ---------- Botlar ---------- */
+// Modellerde hazır animasyon yok, kemikleri poseBot sürer. Vuruş alanları görünmez, her karede kemiklere oturur.
+const BOT_SCALE = 0.95, STRIDE = 1.5 // bir tam adım döngüsünde alınan yol (m)
+const unseen = new T.MeshBasicMaterial({ visible: false })
+const LIMBS = [['body', 0.19, 'Hips', 'Neck'],
+  ['body', 0.09, 'UpperArmL', 'LowerArmL'], ['body', 0.09, 'LowerArmL', 'HandL'], ['body', 0.09, 'UpperArmR', 'LowerArmR'], ['body', 0.09, 'LowerArmR', 'HandR'],
+  ['legs', 0.125, 'UpperLegL', 'LowerLegL'], ['legs', 0.1, 'LowerLegL', 'FootL'], ['legs', 0.125, 'UpperLegR', 'LowerLegR'], ['legs', 0.1, 'LowerLegR', 'FootR']]
+const UP = new T.Vector3(0, 1, 0)
+
+// Bir kemiğe en çok bağlı köşeler: [mesh, köşe numarası]
+function boneVertices(model, name) {
+  const found = []
+  model.traverse((m) => {
+    if (!m.isMesh) return
+    const at = m.geometry.attributes, slot = m.isSkinnedMesh ? m.skeleton.bones.findIndex((b) => b.name === name) : -1
+    let owned = false
+    if (!m.isSkinnedMesh) m.traverseAncestors((a) => { owned ||= a.name === name })
+    for (let i = 0; i < at.position.count; i++) {
+      if (m.isSkinnedMesh) {
+        const w = [0, 1, 2, 3].map((k) => at.skinWeight.getComponent(i, k))
+        owned = at.skinIndex.getComponent(i, w.indexOf(Math.max(...w))) === slot
+      }
+      if (owned) found.push([m, i])
+    }
+  })
+  return found
+}
+const vertexInWorld = ([mesh, i], v) => mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld)
+
+// Avucun duruşu: parmaklar finger, avuç içi palm yönüne bakar. Sonuç, T duruşundaki ele göre dönüştür.
+function handBasis(finger, palm) {
+  const f = finger.clone().normalize(), p = palm.clone().addScaledVector(f, -palm.dot(f)).normalize()
+  return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(f, p, f.clone().cross(p)))
+}
+const DOWN = new T.Vector3(0, -1, 0), SIDES = { L: 1, R: -1 } // model +Z'ye bakar, solu +X
+const HAND_REST = { L: handBasis(new T.Vector3(1, 0, 0), DOWN).invert(), R: handBasis(new T.Vector3(-1, 0, 0), DOWN).invert() }
+const handTurn = (side, finger, palm) => handBasis(finger, palm).multiply(HAND_REST[side])
+
+const setWorldTurn = (bone, q) => { bone.quaternion.copy(bone.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(q)); bone.updateMatrixWorld(true) }
+function turnBone(bone, axis, angle) { setWorldTurn(bone, new T.Quaternion().setFromAxisAngle(axis, angle).multiply(bone.getWorldQuaternion(new T.Quaternion()))) }
+// Kemiği, ucundaki eklem target noktasına bakacak şekilde döndürür.
+function pointBone(bone, tip, target) {
+  const at = bone.getWorldPosition(new T.Vector3()), now = tip.getWorldPosition(new T.Vector3()).sub(at).normalize()
+  setWorldTurn(bone, new T.Quaternion().setFromUnitVectors(now, target.clone().sub(at).normalize()).multiply(bone.getWorldQuaternion(new T.Quaternion())))
+}
+// İki kemikli kol ya da bacak: ucu target noktasına götürür, dirsek veya diz pole yönüne kırılır.
+function reachTo(upper, lower, end, target, pole) {
+  const a = upper.getWorldPosition(new T.Vector3()), b = lower.getWorldPosition(new T.Vector3()), c = end.getWorldPosition(new T.Vector3())
+  const l1 = a.distanceTo(b), l2 = b.distanceTo(c), dir = target.clone().sub(a)
+  const d = Math.max(Math.abs(l1 - l2) + 0.01, Math.min(l1 + l2 - 0.001, dir.length()))
+  dir.normalize()
+  const along = (l1 * l1 + d * d - l2 * l2) / (2 * d), out = Math.sqrt(Math.max(0, l1 * l1 - along * along))
+  const bend = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize()
+  pointBone(upper, lower, a.clone().addScaledVector(dir, along).addScaledVector(bend, out))
+  pointBone(lower, end, a.addScaledVector(dir, d))
+}
+// Parmakları T duruşunda avuca doğru kıvırır
+function curlFingers(bones) {
+  for (const side of ['L', 'R']) for (const name in bones) {
+    if (name.endsWith(side) && /^(Index|Middle|Ring|Pinky)/.test(name)) turnBone(bones[name], new T.Vector3(0, 0, 1), -SIDES[side] * 1)
+  }
+}
+function newRig(id) {
+  const model = cloneSkinned(models[id].scene), bones = {}
+  model.traverse((o) => { bones[o.name] ??= o; o.frustumCulled = false })
+  model.updateMatrixWorld(true)
+  curlFingers(bones)
+  return { model, bones }
+}
+
+const BOT_GUNS = { swat: 'vandal', scifi: 'phantom', punk: 'spectre' }
+function makeBot(id) {
+  const group = new T.Group(), { model, bones } = newRig(id), gun = gunModel(BOT_GUNS[id]).clone()
+  gun.traverse((m) => { m.castShadow = true })
+  group.add(model, gun)
+  group.scale.setScalar(BOT_SCALE)
+  const bot = { group, model, bones, gun, gunId: BOT_GUNS[id], hit: new T.Group(), limbs: [], hp: BOT_HP, alive: false, spawnedAt: 0, respawnAt: 0,
+    dir: { x: 0, z: 0 }, goal: null, turnAt: 0, shootAt: 0, sees: false, stride: 0, gait: Math.random(), fall: 0, kick: 0 }
+  const target = (part, geometry) => {
+    const m = new T.Mesh(geometry, unseen)
+    m.userData = { part, bot }
+    bot.hit.add(m)
+    return m
+  }
+  for (const [part, radius, from, to] of LIMBS) bot.limbs.push({ mesh: target(part, new T.CylinderGeometry(radius, radius, 1, 10)), from: bones[from], to: bones[to] })
+  bot.feet = ['FootL', 'FootR'].map(() => target('legs', new T.BoxGeometry(0.14, 0.12, 0.3)))
+  bot.head = target('head', new T.SphereGeometry(1, 18, 12))
+  bot.head.matrixAutoUpdate = false
+
+  group.updateMatrixWorld(true)
+  bot.rest = Object.values(bones).filter((b) => b.isBone).map((b) => [b, b.quaternion.clone()])
+  bot.restTurn = Object.fromEntries(['HandL', 'HandR', 'FootL', 'FootR'].map((n) => [n, bones[n].getWorldQuaternion(new T.Quaternion())]))
+  bot.hipHeight = bones.Hips.getWorldPosition(new T.Vector3()).y / BOT_SCALE
+  // Kafanın ölçüsü modelden okunur; dik saç vuruş alanına girmez
+  const headBox = new T.Box3(), v = new T.Vector3()
+  for (const at of boneVertices(model, 'Head')) headBox.expandByPoint(vertexInWorld(at, v))
+  headBox.max.y = Math.min(headBox.max.y, headBox.min.y + 0.29)
+  const size = headBox.getSize(new T.Vector3()).multiplyScalar(0.53)
+  size.x = Math.min(size.x, 0.125)
+  size.z = Math.min(size.z, 0.15)
+  bot.headShape = bones.Head.matrixWorld.clone().invert().multiply(new T.Matrix4().compose(headBox.getCenter(new T.Vector3()), new T.Quaternion(), size))
+  const sole = Math.min(...['FootL', 'FootR'].flatMap((n) => boneVertices(model, n)).map((at) => vertexInWorld(at, v).y))
+  bot.ankle = (bones.FootL.getWorldPosition(v).y - sole) / BOT_SCALE
+  scene.add(group, bot.hit)
+  return bot
+}
+
+// Bütün kemikleri baştan kurar: ayaklar yere basar, gövde ve silah oyuncuya bakar, ölünce geriye düşer.
+const poseAt = new T.Vector3(), poseTo = new T.Vector3()
+function poseBot(bot, dt) {
+  const { group, model, bones, gun } = bot, S = T.MathUtils
+  bot.kick *= Math.exp(-dt * 12)
+  if (!bot.alive) bot.fall = Math.min(1, bot.fall + dt / 0.55)
+  const f = bot.fall * bot.fall * (3 - 2 * bot.fall), breath = Math.sin(game.clock * 2 + bot.gait * 6) * 0.006
+  for (const [bone, q] of bot.rest) bone.quaternion.copy(q)
+
+  // Kalça: yürürken hafif iner kalkar, ölürken yere ve geriye gider
+  const lean = -1.42 * f, hipY = S.lerp(bot.hipHeight - 0.07 - bot.stride * (0.03 + 0.018 * Math.cos(bot.gait * Math.PI * 4)), 0.13, f * f)
+  model.rotation.x = lean
+  model.position.set(0, hipY - bot.hipHeight * Math.cos(lean), -0.4 * f - bot.hipHeight * Math.sin(lean))
+  group.updateMatrixWorld(true)
+  const yaw = group.getWorldQuaternion(new T.Quaternion()), dir = (x, y, z) => new T.Vector3(x, y, z).applyQuaternion(yaw), at = (x, y, z) => group.localToWorld(new T.Vector3(x, y, z))
+  const right = dir(1, 0, 0)
+  turnBone(bones.Abdomen, right, 0.1 * (1 - f) + breath)
+  turnBone(bones.Torso, right, 0.08 * (1 - f))
+  turnBone(bones.Neck, right, -0.14 * (1 - f) + 0.2 * f)
+
+  // Silah göğüste durur, ölünce yana düşer
+  const aim = Math.atan2(game.height + 0.2, Math.max(1, Math.hypot(game.pos.x - group.position.x, game.pos.z - group.position.z)))
+  gun.position.set(S.lerp(-0.1, -0.6, f), S.lerp(1.36 + breath + 0.012 * bot.stride * Math.cos(bot.gait * Math.PI * 4) + bot.kick * 0.012, 0.05, f * f), S.lerp(0.29 - bot.kick * 0.06, 0.1, f))
+  gun.rotation.set((aim + bot.kick * 0.07) * (1 - f), Math.PI + f * 0.8, f * 1.5)
+  gun.updateMatrixWorld(true)
+  const reach = weaponSpecs[bot.gunId].hand
+  for (const side of ['R', 'L']) {
+    const k = SIDES[side], finger = side === 'R' ? dir(0.1, 0.1, 1) : dir(-0.55, 0.35, 0.75), palm = side === 'R' ? dir(1, 0, 0) : dir(-0.4, 1, 0)
+    const grip = gun.localToWorld(new T.Vector3(0, side === 'R' ? -0.02 : gunModel(bot.gunId).userData.foreY, side === 'R' ? 0.01 : -reach)).addScaledVector(finger, -0.085).addScaledVector(palm, -0.03)
+    grip.lerp(at(k * 0.62, 0.07, -0.75), f)
+    reachTo(bones['UpperArm' + side], bones['LowerArm' + side], bones['Hand' + side], grip, dir(k * 0.7, -1 + f, -0.3))
+    setWorldTurn(bones['Hand' + side], yaw.clone().multiply(handTurn(side, finger.applyQuaternion(yaw.clone().invert()), palm.applyQuaternion(yaw.clone().invert()))).multiply(bot.restTurn['Hand' + side]))
+  }
+
+  // Ayaklar: hareket yönünde adım atar, dururken omuz genişliğinde ve biri önde durur
+  const move = new T.Vector3(bot.dir.x, 0, bot.dir.z).applyQuaternion(yaw.clone().invert())
+  for (const side of ['L', 'R']) {
+    const k = SIDES[side], step = L.footStep((bot.gait + (k > 0 ? 0 : 0.5)) % 1), along = step.along * STRIDE * L.STANCE * bot.stride / BOT_SCALE
+    const foot = at(k * 0.13 + move.x * along, bot.ankle + step.lift * 0.13 * bot.stride, k * 0.11 * (1 - bot.stride) + move.z * along)
+    reachTo(bones['UpperLeg' + side], bones['LowerLeg' + side], bones['Foot' + side], foot, dir(k * 0.15, 0.2 * f, 1))
+    setWorldTurn(bones['Foot' + side], yaw.clone().multiply(new T.Quaternion().setFromAxisAngle(UP, k * 0.2)).multiply(bot.restTurn['Foot' + side]))
+  }
+
+  group.updateMatrixWorld(true)
+  for (const { mesh, from, to } of bot.limbs) {
+    from.getWorldPosition(poseAt)
+    to.getWorldPosition(poseTo)
+    mesh.position.copy(poseAt).lerp(poseTo, 0.5)
+    poseTo.sub(poseAt)
+    mesh.scale.y = poseTo.length()
+    mesh.quaternion.setFromUnitVectors(UP, poseTo.normalize())
+  }
+  bot.feet.forEach((mesh, i) => {
+    bones[i ? 'FootR' : 'FootL'].getWorldPosition(mesh.position)
+    mesh.rotation.y = group.rotation.y
+    mesh.translateZ(0.06)
+    mesh.position.y -= 0.03
+  })
+  bot.head.matrix.multiplyMatrices(bones.Head.matrixWorld, bot.headShape)
+  bot.hit.updateMatrixWorld(true)
+}
+
+// Siper modu: bot yüksek bir engelin arkasında durur, x ekseninde dışarı çıkıp geri girer.
+function postBot(bot) {
+  const taken = game.bots.filter((b) => b !== bot && b.alive).map((b) => b.post?.cover)
+  const free = covers.filter((c) => c.maxY > FLOOR_Y + 2 && !taken.includes(c)
+    && Math.hypot((c.minX + c.maxX) / 2 - game.pos.x, c.minZ - 0.45 - game.pos.z) >= 1)
+  const cover = free[Math.floor(Math.random() * free.length)]
+  const side = Math.random() < 0.5 ? cover.minX - 0.5 : cover.maxX + 0.5
+  bot.post = { cover, hideX: (cover.minX + cover.maxX) / 2, outX: side, out: false }
+  return { x: bot.post.hideX, z: cover.minZ - 0.45 }
+}
+function spawnBot(bot) {
+  let x, z
+  // shortcut: 40 denemede boş yer çıkmazsa son yer kullanılır; harita engellerle dolarsa boş nokta listesi gerekir
+  for (let i = 0; i < 40; i++) {
+    x = (Math.random() - 0.5) * 22
+    z = -8 - Math.random() * 21
+    const away = Math.hypot(game.pos.x - x, game.pos.z - z)
+    const clear = game.bots.every((b) => b === bot || !b.alive || Math.hypot(b.group.position.x - x, b.group.position.z - z) > 1.6)
+      && (game.mode === 'random' ? away >= 10 && away <= 30 : away > 4 && Math.hypot(x, z) <= 30)
+      && obstacles.every((o) => x < o.minX - 0.6 || x > o.maxX + 0.6 || z < o.minZ - 0.6 || z > o.maxZ + 0.6)
+    if (clear) break
+  }
+  if (game.mode === 'cover') ({ x, z } = postBot(bot))
+  bot.baseX = x
+  bot.group.position.set(x, FLOOR_Y, z)
+  bot.group.rotation.y = Math.atan2(game.pos.x - x, game.pos.z - z)
+  Object.assign(bot, { hp: BOT_HP, alive: true, spawnedAt: game.clock, sees: false, turnAt: 0, goal: null, stride: 0, fall: 0, kick: 0 })
+  poseBot(bot, 0)
+}
+
+const sight = new T.Raycaster()
+const eyeOf = (bot) => new T.Vector3(bot.group.position.x, FLOOR_Y + 1.62, bot.group.position.z)
+function canSee(bot) {
+  if (game.flash > 0) return false
+  const from = eyeOf(bot), to = camera.position.clone().sub(from)
+  sight.far = to.length()
+  sight.set(from, to.normalize())
+  const blockers = [...obstacles.map((o) => o.mesh), ...effects.filter((e) => e.blocksSight).map((e) => e.object)]
+  return sight.intersectObjects(blockers).length === 0
+}
+// Serbest modda bot önü açık bir noktaya yürür, varınca biraz durur
+function rest(bot) { bot.goal = null; bot.turnAt = game.clock + 0.5 + Math.random() }
+function pickGoal(bot) {
+  const p = bot.group.position
+  for (let i = 0; i < 12; i++) {
+    const to = { x: (Math.random() - 0.5) * 24, z: -5 - Math.random() * 27 }, far = Math.hypot(to.x - p.x, to.z - p.z)
+    if (far > 3.5 && far < 11 && L.pathClear(p, to, obstacles, BOT_RADIUS + 0.05)) { bot.goal = to; return }
+  }
+  rest(bot)
+}
+function updateBot(bot, dt) {
+  const p = bot.group.position
+  let step = game.botSpeed * dt
+  if (game.mode === 'random' && bot.hp === BOT_HP && game.clock - bot.spawnedAt > 2) return spawnBot(bot)
+  if (game.mode === 'cover') {
+    const left = (bot.post.out ? bot.post.outX : bot.post.hideX) - p.x
+    bot.dir = { x: Math.sign(left), z: 0 }
+    step = Math.min(step, Math.abs(left))
+    if (left !== 0) bot.turnAt = game.clock + (bot.post.out ? 1.5 : 1) // yerine varınca bekleme başlar
+    else if (game.clock >= bot.turnAt) bot.post.out = !bot.post.out
+  } else if (game.mode === 'strafe') {
+    if (!bot.dir.x || bot.dir.z) bot.dir = { x: 1, z: 0 }
+    if (bot.turnAt === 0) bot.dir.x *= -1
+    if (Math.abs(p.x - bot.baseX) >= 3) bot.dir.x = Math.sign(bot.baseX - p.x)
+    bot.turnAt = game.clock
+  } else if (!bot.goal && game.clock >= bot.turnAt) pickGoal(bot)
+  if (game.mode === 'free') {
+    const x = bot.goal ? bot.goal.x - p.x : 0, z = bot.goal ? bot.goal.z - p.z : 0, left = Math.hypot(x, z)
+    bot.dir = left > 0.05 ? { x: x / left, z: z / left } : { x: 0, z: 0 }
+    step = Math.min(step, left)
+    if (bot.goal && left <= 0.05) rest(bot)
+  }
+  const blockers = [...obstacles, L.boxAround(game.pos.x, game.pos.z, RADIUS),
+    ...game.bots.filter((b) => b !== bot && b.alive).map((b) => L.boxAround(b.group.position.x, b.group.position.z, BOT_RADIUS))]
+  const next = L.resolveMove(p, { x: bot.dir.x * step, z: bot.dir.z * step }, blockers, BOT_RADIUS)
+  const moved = Math.hypot(next.x - p.x, next.z - p.z)
+  if (moved < step * 0.5) { // engele dayandı
+    if (game.mode === 'free') rest(bot)
+    else if (game.mode === 'strafe') bot.turnAt = 0
+  }
+  p.x = next.x
+  p.z = next.z
+
+  const turn = Math.atan2(game.pos.x - p.x, game.pos.z - p.z) - bot.group.rotation.y
+  bot.group.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 10))
+  bot.stride += ((moved > 0 ? 1 : 0) - bot.stride) * (1 - Math.exp(-dt * 10))
+  if (moved > 0) bot.gait = (bot.gait + moved / STRIDE) % 1
+  poseBot(bot, dt)
+
+  const sees = canSee(bot)
+  if (sees && !bot.sees) bot.shootAt = game.clock + 0.9 + Math.random() * 0.6
+  bot.sees = sees
+  if (sees && game.botFire && game.clock >= bot.shootAt) {
+    bot.shootAt = game.clock + 1.2 + Math.random() * 0.6
+    botShoot(bot)
+  }
+}
+function botShoot(bot) {
+  const hit = Math.random() < L.botHitChance(Math.hypot(game.pos.x - bot.group.position.x, game.pos.z - bot.group.position.z), game.moving)
+  bot.kick = 1
+  const from = bot.gun.localToWorld(gunModel(bot.gunId).userData.muzzle.clone()), to = camera.position.clone()
+  to.x += hit ? 0.1 : (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random())
+  to.y -= 0.15
+  tracer(from, to, 0.1)
+  playSound('shot', { cls: 'Tüfek', gain: 0.25 })
+  if (hit) hurtPlayer(10)
+}
+function hurtPlayer(amount) {
+  game.hp = Math.max(0, game.hp - amount)
+  game.hurt = 0.5
+  if (game.hp > 0) return
+  game.aiming = game.trigger = false
+  if (game.rebirth) return finishRebirth()
+  game.session.deaths++
+  game.hp = 100
+  movePlayer(0, 0)
+}
+// Işınlanılan yerde bot varsa bot başka yere taşınır, yoksa iç içe kalırlardı.
+function movePlayer(x, z) {
+  Object.assign(game, { pos: { x, z }, height: 0, vy: 0, dash: null })
+  syncCamera()
+  for (const b of game.bots) b.sees = false // yeniden fark etmeleri gerekir, doğar doğmaz vurulmazsın
+  for (const b of game.bots) if (b.alive && Math.hypot(b.group.position.x - x, b.group.position.z - z) < 1) spawnBot(b)
+}
+
+function damageBot(bot, amount, part) {
+  if (!bot.alive) return
+  bot.hp -= amount
+  showMarker(part === 'head')
+  if (bot.hp > 0) return
+  bot.alive = false
+  bot.respawnAt = game.clock + 0.9
+  L.recordKill(game.session, { head: part === 'head', reaction: game.clock - bot.spawnedAt })
+}
+
+/* ---------- Silah modeli ---------- */
+// Silah ayrı sahnede en son çizilir, bu yüzden duvarın içine girmez.
+const gunScene = new T.Scene()
+const gunCamera = new T.PerspectiveCamera(55, 16 / 9, 0.01, 10)
+gunScene.add(new T.HemisphereLight(0xffffff, 0x8a8474, 2.6))
+const gunLight = new T.DirectionalLight(0xfff0d8, 3)
+gunLight.position.set(-1, 2, 1.5)
+gunScene.add(gunLight)
+
+// len: metre. grip: modelin -1..1 uzayında kabza. hand: ön elin kabzadan namluya uzaklığı (m).
+const weaponSpecs = {
+  classic: { len: 0.25, grip: [-0.7, -0.2], hand: 0, tint: 0x9aa7ad },
+  shorty: { len: 0.44, grip: [-0.86, -0.12], hand: 0.2, tint: 0xc08a5a },
+  frenzy: { len: 0.24, grip: [-0.6, -0.25], hand: 0, tint: 0x6d8f7a },
+  ghost: { len: 0.27, grip: [-0.75, -0.17], hand: 0, tint: 0x77808a, extra: 'silencer' },
+  sheriff: { len: 0.34, grip: [-0.8, -0.2], hand: 0, tint: 0xd2c08a },
+  stinger: { len: 0.42, grip: [-0.72, -0.1], hand: 0.17, tint: 0x8d9a5e },
+  spectre: { len: 0.6, grip: [-0.05, -0.1], hand: 0.22, tint: 0x6d8fa8, extra: 'silencer' },
+  bucky: { len: 0.9, grip: [-0.53, 0], hand: 0.42, tint: 0xb98350 },
+  judge: { len: 0.8, grip: [-0.57, 0], hand: 0.36, tint: 0xa85a4c, extra: 'drum' },
+  bulldog: { len: 0.74, grip: [-0.27, -0.12], hand: 0.24, tint: 0x9a8f6a },
+  guardian: { len: 0.88, grip: [-0.38, -0.1], hand: 0.34, tint: 0xb7aa8c },
+  phantom: { len: 0.82, grip: [-0.38, -0.1], hand: 0.32, tint: 0x7188a6, extra: 'silencer' },
+  vandal: { len: 0.86, grip: [-0.33, -0.07], hand: 0.34, tint: 0xc26a52 },
+  marshal: { len: 1.0, grip: [-0.48, 0], hand: 0.38, tint: 0xb07c4c },
+  outlaw: { len: 1.02, grip: [-0.53, 0], hand: 0.4, tint: 0x8fa3ad },
+  operator: { len: 1.2, grip: [-0.53, -0.02], hand: 0.42, tint: 0x7da06a },
+  ares: { len: 0.8, grip: [-0.86, -0.1], hand: 0.38, tint: 0x9c8a63, extra: 'ammoBox' },
+  odin: { len: 0.95, grip: [-0.84, -0.16], hand: 0.42, tint: 0xa9743f, extra: 'ammoBox' },
+}
+const dark = std(0x2a3034, { roughness: 0.5 })
+// Şarjörü gövdeden ayrı olmayan silahlarda yalnızca doldururken görünen şarjör: [kabzadan ileri, aşağı]
+const MAG_AT = { classic: [0, 0.03], frenzy: [0, 0.03], ghost: [0, 0.03], spectre: [0.12, 0.07], marshal: [0.13, 0.04], outlaw: [0.13, 0.04], operator: [0.15, 0.05] }
+const SHELLS = { shorty: 2, bucky: 4, sheriff: 1 }
+const extras = {
+  silencer: (len) => { const m = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.15, 14), dark); m.rotation.z = Math.PI / 2; m.position.set(len / 2 + 0.05, len * 0.075, 0); return m },
+  drum: (len) => { const m = new T.Mesh(new T.CylinderGeometry(0.065, 0.065, 0.06, 20), dark); m.rotation.x = Math.PI / 2; m.position.set(-len * 0.08, -0.07, 0); return m },
+  ammoBox: (len) => box(0.15, 0.13, 0.1, dark, -len * 0.05, -len * 0.17, 0),
+}
+
+const gunModels = {}
+function gunModel(id) {
+  if (gunModels[id]) return gunModels[id]
+  const spec = weaponSpecs[id], model = new T.Group(), body = new T.Group(), mag = new T.Group()
+  for (const { c, p, m } of GUN_MODELS[id]) {
+    const bytes = Uint8Array.from(atob(p), (ch) => ch.charCodeAt(0))
+    const geometry = new T.BufferGeometry()
+    geometry.setAttribute('position', new T.BufferAttribute(new Int16Array(bytes.buffer), 3, true))
+    geometry.computeVertexNormals()
+    // Ahşap ve renkli parçalar silahın kendi rengini alır, metal parçalar koyu çelik olur
+    const hsl = new T.Color(...c).getHSL({}), color = hsl.s > 0.25 ? new T.Color(spec.tint).multiplyScalar(0.75) : new T.Color(0x1d242b).lerp(new T.Color(0x7c8b96), Math.min(1, hsl.l * 1.6))
+    ;(m ? mag : body).add(new T.Mesh(geometry, new T.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.3, side: T.DoubleSide })))
+  }
+  body.scale.setScalar(spec.len / 2)
+  mag.scale.copy(body.scale)
+  model.add(body)
+  if (spec.extra === 'silencer') model.add(extras.silencer(spec.len))
+  model.children.forEach((m) => { m.position.x -= spec.grip[0] * spec.len / 2; m.position.y -= spec.grip[1] * spec.len / 2 })
+  const [forward, down] = MAG_AT[id] ?? [0, 0], extraMag = extras[spec.extra === 'silencer' ? '' : spec.extra]?.(spec.len)
+  if (mag.children.length || extraMag) {
+    if (extraMag) { mag.scale.setScalar(1); mag.add(extraMag) }
+    mag.position.set(-spec.grip[0] * spec.len / 2, -spec.grip[1] * spec.len / 2, 0)
+  } else if (!SHELLS[id]) {
+    mag.add(box(0.04, 0.13, 0.024, dark, forward, -down, 0))
+    mag.scale.setScalar(1)
+    mag.userData.hidden = true
+  }
+  model.add(mag)
+  const pivot = new T.Group()
+  // Namlu ucu: en öndeki köşelerin ortalaması
+  let sum = 0, n = 0
+  for (const m of body.children) {
+    const at = m.geometry.attributes.position
+    for (let i = 0; i < at.count; i++) if (at.getX(i) > 0.95) { sum += at.getY(i); n++ }
+  }
+  pivot.userData.muzzle = new T.Vector3(0, (sum / n - spec.grip[1]) * spec.len / 2, -(1 - spec.grip[0]) * spec.len / 2 - (spec.extra === 'silencer' ? 0.13 : 0.02))
+  model.rotation.y = Math.PI / 2 // namlu +X yönünden -Z yönüne
+  pivot.add(model)
+  const at = new T.Vector3(0, -0.06, -0.12) // fişek yatağı
+  pivot.updateMatrixWorld(true)
+  if (mag.children.length) { const b = new T.Box3().setFromObject(mag, true); b.getCenter(at).setY(b.min.y + 0.05) }
+  // Ön elin tutacağı yer: namlu altının o noktadaki yüksekliği
+  const below = new T.Raycaster(new T.Vector3(0, -1, -spec.hand), UP).intersectObject(body)[0]
+  Object.assign(pivot.userData, { mag, magHome: mag.position.clone(), magAt: at, foreY: below?.point.y ?? 0 })
+  mag.visible = !mag.userData.hidden
+  return (gunModels[id] = pivot)
+}
+
+const HOLD = new T.Vector3(0.2, -0.22, -0.62)
+const gunRig = new T.Group(), gunSlot = new T.Group()
+// Ekrandaki eller karakter modelinden alınır: parmaklar kıvrılıp sabit bir parçaya çevrilir, orijin avuç içidir.
+const sleeve = std(0x5fa8b8, { roughness: 0.7 }) // rengi ajan seçilince değişir
+function makeHand(side) {
+  const { model, bones } = newRig('swat'), wrist = bones['Hand' + side].getWorldPosition(new T.Vector3())
+  const palm = wrist.add(new T.Vector3(SIDES[side] * 0.085, -0.03, 0)), hand = new T.Group(), v = new T.Vector3()
+  model.traverse((m) => {
+    if (!m.isSkinnedMesh) return
+    const { skinIndex, skinWeight } = m.geometry.attributes, index = m.geometry.index, points = []
+    const owner = (i) => { let best = 0; for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, best)) best = k; return m.skeleton.bones[skinIndex.getComponent(i, best)].name }
+    const wanted = Array.from({ length: skinIndex.count }, (_, i) => owner(i).endsWith(side) && /^(UpperArm|LowerArm|Hand|Index|Middle|Ring|Pinky|Thumb)/.test(owner(i)))
+    for (let i = 0; i < index.count; i += 3) {
+      const tri = [0, 1, 2].map((k) => index.getX(i + k))
+      if (tri.every((k) => wanted[k])) for (const k of tri) {
+        vertexInWorld([m, k], v).sub(palm)
+        const far = Math.abs(v.x) - 0.25
+        if (far > 0) v.x += Math.sign(v.x) * far // kolun kesik ucu ekranın dışında kalsın
+        points.push(v.x, v.y, v.z)
+      }
+    }
+    if (!points.length) return
+    let geometry = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(points, 3))
+    geometry = toCreasedNormals(geometry, 0.9)
+    hand.add(new T.Mesh(geometry, m.material.name === 'Swat' ? sleeve : std(m.material.color, { roughness: 0.7 })))
+  })
+  hand.scale.setScalar(0.88)
+  gunRig.add(hand)
+  return hand
+}
+const hands = { L: makeHand('L'), R: makeHand('R') }
+const vec = (x, y, z) => new T.Vector3(x, y, z)
+hands.R.position.set(0.012, -0.025, 0.012)
+hands.R.quaternion.copy(handTurn('R', vec(0, 0.12, -1), vec(-1, 0, 0)))
+// Sol elin gidebileceği yerler: konum, parmak yönü, avuç yönü
+function handSpot(place) {
+  const { magAt } = gunModel(game.weapon).userData, reach = weaponSpecs[game.weapon].hand, { foreY } = gunModel(game.weapon).userData
+  if (place === 'mag') return [magAt.clone(), vec(0.45, 0.35, -0.8), vec(0.9, 0.5, 0)]
+  if (place === 'out') return [magAt.clone().add(vec(-0.05, -0.42, 0.12)), vec(0.45, 0.35, -0.8), vec(0.9, 0.5, 0)]
+  if (place !== 'fore') return [vec(-0.035, sightTop - 0.045, place === 'pull' ? 0.03 : -0.07), vec(0.3, 0.6, -0.75), vec(1, -0.1, 0)]
+  return reach ? [vec(-0.008, foreY - 0.004, -reach), vec(0.35, 0.25, -0.9), vec(0.35, 1, 0)] : [vec(-0.025, -0.045, -0.005), vec(0.45, 0.25, -0.85), vec(1, 0.3, 0)]
+}
+function poseHands() {
+  const a = ammoNow(), id = game.weapon, p = a.reloadLeft > 0 ? 1 - a.reloadLeft / WEAPONS[id].reload : 0
+  const pose = L.reloadPose(p, SHELLS[id]), { mag, magHome } = gunModel(id).userData
+  const [from, f1, p1] = handSpot(pose.from), [to, f2, p2] = handSpot(pose.to)
+  hands.L.position.copy(from).lerp(to, pose.mix)
+  hands.L.quaternion.copy(handTurn('L', f1, p1)).slerp(handTurn('L', f2, p2), pose.mix)
+  hands.L.position.z += Math.sin(Math.PI * Math.min(1, (1 - view.pump) * 1.3)) * 0.09 // pompa ve sürgü
+  mag.visible = !mag.userData.hidden || pose.mag > 0
+  mag.position.copy(magHome).add(vec(-0.12, -0.42, -0.05).multiplyScalar(pose.mag)) // sapmalar silahın +X = namlu uzayında
+  // Sesler hareketin o anına denk gelir
+  const cues = SHELLS[id] ? Array.from({ length: SHELLS[id] }, (_, i) => [0.12 + 0.66 * (i + 0.7) / SHELLS[id], 'magIn']) : [[0.16, 'magOut'], [0.61, 'magIn'], [0.8, 'bolt']]
+  pose.bump = 0
+  for (const [t, sound] of cues) {
+    if (view.reload < t && p >= t) playSound(sound)
+    pose.bump += Math.max(0, 1 - Math.abs(p - t - 0.02) / 0.05)
+  }
+  view.reload = p
+  return pose
+}
+gunRig.add(gunSlot)
+const muzzleFlash = new T.Mesh(new T.PlaneGeometry(0.26, 0.26), new T.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+  map: canvasTexture(128, 128, (g) => {
+    const glare = g.createRadialGradient(64, 64, 0, 64, 64, 60)
+    glare.addColorStop(0, '#fff6d8')
+    glare.addColorStop(0.25, '#ffb84dcc')
+    glare.addColorStop(1, '#ff7a1a00')
+    g.fillStyle = glare
+    g.beginPath()
+    for (let i = 0; i < 14; i++) g.lineTo(64 + Math.cos(i * Math.PI / 7) * (i % 2 ? 22 : 60), 64 + Math.sin(i * Math.PI / 7) * (i % 2 ? 22 : 60))
+    g.fill()
+  }) }))
+muzzleFlash.visible = false
+gunRig.add(muzzleFlash)
+gunRig.position.copy(HOLD)
+gunScene.add(gunRig)
+const view = { flash: 0, reload: 0, draw: 0, pump: 0, roll: 0, aim: 0, recoil: 0, swayX: 0, swayY: 0, walk: 0 }
+
+let sightTop = 0
+const ammoNow = () => (game.ammo[game.weapon] ??= L.newAmmo(game.weapon))
+function reload() {
+  const a = ammoNow(), before = a.reloadLeft
+  L.startReload(a, game.weapon)
+  if (a.reloadLeft === before) return
+  game.aiming = false
+  view.reload = 0
+}
+function equipWeapon(id) {
+  ammoNow().reloadLeft = 0
+  game.weapon = id
+  gunSlot.clear()
+  gunSlot.add(gunModel(id))
+  sightTop = new T.Box3().setFromObject(gunModel(id).clone()).max.y
+  muzzleFlash.position.copy(gunModel(id).userData.muzzle)
+  muzzleFlash.scale.setScalar(weaponSpecs[id].extra === 'silencer' ? 0.5 : 1)
+  view.draw = 1
+  view.reload = 0
+  poseHands()
+  $('gunName').textContent = WEAPONS[id].name
+}
+
+/* ---------- Ses ---------- */
+let audio = null, master = null, noise = null
+function startAudio() {
+  if (audio) { audio.resume().catch(() => {}); return }
+  try {
+    audio = new AudioContext()
+    master = audio.createGain()
+    master.connect(audio.destination)
+    noise = audio.createBuffer(1, audio.sampleRate / 2, audio.sampleRate)
+    const data = noise.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+    applyVolume()
+  } catch { audio = null /* ses yoksa oyun sessiz sürer */ }
+}
+function applyVolume() { if (audio) master.gain.value = settings.volume }
+function voice(source, seconds, gain, filter, delay = 0) {
+  const at = audio.currentTime + delay, g = audio.createGain(), f = audio.createBiquadFilter()
+  f.type = 'lowpass'
+  f.frequency.value = filter
+  g.gain.setValueAtTime(gain, at)
+  g.gain.exponentialRampToValueAtTime(0.0001, at + seconds)
+  source.connect(f).connect(g).connect(master)
+  source.start(at)
+  source.stop(at + seconds)
+}
+function hiss(seconds, gain, filter, delay) {
+  const n = audio.createBufferSource()
+  n.buffer = noise
+  voice(n, seconds, gain, filter, delay)
+}
+function tone(from, to, seconds, gain, type = 'sine', delay = 0) {
+  const o = audio.createOscillator(), at = audio.currentTime + delay
+  o.type = type
+  o.frequency.setValueAtTime(from, at)
+  o.frequency.exponentialRampToValueAtTime(to, at + seconds)
+  voice(o, seconds, gain, 8000, delay)
+}
+// [süre, gürültü filtresi, tok sesin başlangıç frekansı]
+const SHOTS = { Tabanca: [0.12, 3200, 220], 'Hafif makineli': [0.09, 3800, 260], Pompalı: [0.3, 1700, 130], Tüfek: [0.16, 2600, 170], 'Keskin nişancı': [0.45, 1900, 110], Ağır: [0.15, 2000, 140] }
+const SOUNDS = {
+  shot({ cls, gain = 1 }) { const [s, f, hz] = SHOTS[cls]; hiss(s, 0.35 * gain, f); tone(hz, 45, s, 0.4 * gain) },
+  head() { tone(1500, 1450, 0.16, 0.3, 'triangle', 0.02); tone(2250, 2200, 0.12, 0.15, 'sine', 0.02) },
+  hit() { tone(420, 260, 0.07, 0.3, 'triangle', 0.02) },
+  miss() { hiss(0.05, 0.06, 900, 0.04) },
+  ability() { tone(260, 720, 0.28, 0.2); hiss(0.25, 0.06, 1400) },
+  magOut() { hiss(0.05, 0.25, 1500); tone(240, 110, 0.05, 0.12, 'square') },
+  magIn() { hiss(0.04, 0.35, 2600); tone(170, 90, 0.07, 0.25, 'square') },
+  bolt() { hiss(0.03, 0.3, 4200); hiss(0.04, 0.35, 3000, 0.09) },
+}
+function playSound(kind, options) { if (audio && settings.volume > 0) SOUNDS[kind](options) }
+
+const SHOW = { sensitivity: (v) => v.toFixed(2), fov: (v) => `${v}°`, volume: (v) => `%${Math.round(v * 100)}`, size: (v) => `${v} px` }
+function applySettings() {
+  for (const key in settings) {
+    const input = $(key)
+    if (input.type === 'checkbox') input.checked = settings[key]
+    else input.value = settings[key]
+    if (SHOW[key]) input.nextElementSibling.textContent = SHOW[key](settings[key])
+  }
+  applyVolume()
+  sun.castShadow = settings.shadows
+  arena.style.setProperty('--cross-size', `${settings.size}px`)
+  arena.style.setProperty('--cross-color', settings.color)
+}
+function saveSettings() {
+  applySettings()
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)) } catch { /* bu oturumda geçerli kalır */ }
+}
+$('settings').addEventListener('input', ({ target }) => {
+  settings[target.id] = target.type === 'checkbox' ? target.checked : target.type === 'range' ? Number(target.value) : target.value
+  saveSettings()
+})
+applySettings()
+
+/* ---------- Ateş ---------- */
+const ray = new T.Raycaster()
+const targets = () => [...game.bots.filter((b) => b.alive).map((b) => b.hit), ...obstacles.map((o) => o.mesh), floor]
+function aimRay(spread = 0) {
+  syncCamera()
+  ray.setFromCamera(new T.Vector2(0, 0), camera)
+  if (spread) {
+    const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * spread
+    ray.ray.direction.applyAxisAngle(new T.Vector3(0, 1, 0), Math.cos(a) * r)
+      .addScaledVector(new T.Vector3(0, 1, 0).applyQuaternion(camera.quaternion), Math.sin(a) * r).normalize()
+  }
+  return ray.intersectObjects(targets(), true)[0]
+}
+
+function fire() {
+  if (game.phase !== 'playing' || game.menu || game.cooldown > 0) return
+  const w = WEAPONS[game.weapon], ammo = ammoNow()
+  if (!L.tryShoot(ammo)) return reload()
+  view.flash = 0.05
+  muzzleFlash.rotation.z = Math.random() * Math.PI
+  playSound('shot', { cls: w.cls })
+  game.cooldown += 1 / w.rate // eksi kalan süre taşınır, yoksa hızlı silahlar kare hızına yuvarlanır
+  view.pump = w.rate < 1.5 ? 1 : 0
+  view.roll = (Math.random() - 0.5) * view.recoil
+  view.recoil = Math.min(1.4, view.recoil + Math.min(1, 0.35 + 1.2 / w.rate))
+  let hit = false, head = false
+  const muzzle = muzzleInWorld()
+  for (let i = 0; i < w.pellets; i++) {
+    const target = aimRay(w.pellets > 1 ? 0.045 : 0), data = target?.object.userData
+    tracer(muzzle, target?.point ?? ray.ray.at(60, new T.Vector3()), 0.08)
+    if (!data?.bot) continue
+    hit = true
+    if (data.part === 'head') head = true
+    damageBot(data.bot, L.shotDamage(game.weapon, data.part, game.bladeBonus), data.part)
+    game.bladeBonus = 0
+  }
+  L.recordShot(game.session, { hit, head })
+  playSound(head ? 'head' : hit ? 'hit' : 'miss')
+  if (ammo.rounds === 0) reload()
+}
+function tracer(from, to, seconds) {
+  addEffect(new T.Line(new T.BufferGeometry().setFromPoints([from, to]), new T.LineBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.7 })), seconds)
+}
+// Silah ayrı kamerayla çizilir; ucun ekrandaki yerini oyun kamerasına taşır.
+function muzzleInWorld() {
+  gunRig.updateMatrixWorld()
+  const at = gunRig.localToWorld(gunModel(game.weapon).userData.muzzle.clone()).project(gunCamera)
+  syncCamera()
+  return at.setZ(0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(1.2).add(camera.position)
+}
+
+let markerLeft = 0
+function showMarker(head) {
+  // Aynı atıştaki gövde saçması kafa işaretini silmesin
+  if (!head && markerLeft > 0.17) return
+  $('marker').style.color = head ? '#ff5548' : '#fff'
+  markerLeft = head ? 0.22 : 0.17
+}
+
+/* ---------- Yetenekler ---------- */
+const effects = []
+function addEffect(object, seconds, onEnd, tick) {
+  scene.add(object)
+  const effect = { object, left: seconds, seconds, onEnd, tick }
+  effects.push(effect)
+  return effect
+}
+function removeEffect(effect, expired) {
+  scene.remove(effect.object)
+  effect.object.traverse((o) => { o.geometry?.dispose(); o.material?.dispose() })
+  effect.onEnd?.(expired)
+}
+function clearEffects() {
+  for (const e of effects.splice(0)) removeEffect(e, false)
+  Object.assign(game, { cooldowns: {}, armed: false, dash: null, bladeBonus: 0, flash: 0, hurt: 0, rebirth: null })
+}
+const glow = (color, opacity) => new T.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: T.DoubleSide })
+function ahead(distance) {
+  const f = L.moveVector({ w: true }, game.yaw)
+  return { x: game.pos.x + f.x * distance, z: game.pos.z + f.z * distance }
+}
+function disc(p, r, color, opacity) {
+  const m = new T.Mesh(new T.CircleGeometry(r, 48), glow(color, opacity))
+  m.rotation.x = -Math.PI / 2
+  m.position.set(p.x, FLOOR_Y + 0.02, p.z)
+  return m
+}
+const healPlayer = (amount) => { game.hp = L.heal(game.hp, amount) }
+
+// Phoenix X: süre bitince ya da ölünce kayıtlı yere ve cana dönülür.
+function returnTo(saved) {
+  game.rebirth = null
+  game.hp = saved.hp
+  movePlayer(saved.x, saved.z)
+}
+function finishRebirth() {
+  const { saved, effect } = game.rebirth
+  effects.splice(effects.indexOf(effect), 1)
+  removeEffect(effect, false)
+  returnTo(saved)
+}
+
+// use() false dönerse yetenek harcanmaz.
+const AGENTS = {
+  jett: { name: 'Jett', role: 'Düellocu', color: 0x5fa8b8, abilities: {
+    q: { name: 'Yükseliş', cooldown: 8, use() {
+      game.vy = 6
+      const ring = new T.Mesh(new T.TorusGeometry(0.7, 0.05, 8, 40), glow(0xd8f6ff, 0.8))
+      ring.rotation.x = Math.PI / 2
+      ring.position.set(game.pos.x, FLOOR_Y + 0.1, game.pos.z)
+      addEffect(ring, 0.6, null, (e, k) => { ring.scale.setScalar(1 + 2 * (1 - k)); ring.material.opacity = 0.8 * k })
+    } },
+    // Bekleme süresi hazırlanınca değil, dash atılınca başlar.
+    e: { name: 'Rüzgar Gibi', cooldown: 10, use() { game.armed = true; return false } },
+    c: { name: 'Bulut Patlaması', cooldown: 12, use() {
+      const p = ahead(6), cloud = new T.Mesh(new T.SphereGeometry(2, 28, 20), glow(0xe3eef2, 0.96))
+      cloud.position.set(p.x, FLOOR_Y + 1.5, p.z)
+      addEffect(cloud, 4, null, (e, k) => { cloud.scale.setScalar(Math.min(1, (1 - k) * 12 + 0.1, k * 8 + 0.1)) }).blocksSight = true
+    } },
+    x: { name: 'Bıçak Fırtınası', cooldown: 30, use() { game.bladeBonus = 65 } },
+  } },
+  phoenix: { name: 'Phoenix', role: 'Düellocu', color: 0xe0793a, abilities: {
+    q: { name: 'Falso', cooldown: 8, use() {
+      const near = (b) => Math.hypot(b.group.position.x - game.pos.x, b.group.position.z - game.pos.z)
+      const bot = aimRay()?.object.userData.bot ?? game.bots.filter((b) => b.alive).sort((a, b) => near(a) - near(b))[0]
+      if (!bot) return false
+      const ball = new T.Mesh(new T.SphereGeometry(0.4, 18, 12), glow(0xff8a2a, 0.9))
+      ball.position.copy(bot.group.position).y += 1.2
+      addEffect(ball, 0.4, null, (e, k) => { ball.scale.setScalar(1 + 1.6 * (1 - k)); ball.material.opacity = 0.9 * k })
+      damageBot(bot, 50, 'body')
+      healPlayer(25)
+    } },
+    e: { name: 'Yakar Top', cooldown: 10, use() { game.flash = 1.5 } },
+    c: { name: 'Yakıp Kavuran', cooldown: 12, use() {
+      const p = ahead(6), fireDisc = disc(p, 3, 0xff6a1f, 0.75)
+      addEffect(fireDisc, 1.5, null, (e, k) => { fireDisc.material.opacity = 0.75 * k })
+      for (const b of game.bots) if (Math.hypot(b.group.position.x - p.x, b.group.position.z - p.z) <= 3) damageBot(b, 60, 'body')
+      healPlayer(30)
+    } },
+    x: { name: 'Yeniden Doğuş', cooldown: 30, use() {
+      const saved = { x: game.pos.x, z: game.pos.z, hp: game.hp }
+      const spot = new T.Mesh(new T.RingGeometry(0.5, 0.65, 40), glow(0xff6a1f, 0.9))
+      spot.rotation.x = -Math.PI / 2
+      spot.position.set(saved.x, FLOOR_Y + 0.03, saved.z)
+      game.rebirth = { saved, effect: addEffect(spot, 10, (expired) => { if (expired) returnTo(saved) }) }
+    } },
+  } },
+  sage: { name: 'Sage', role: 'Gözcü', color: 0x59b89a, abilities: {
+    q: { name: 'Yavaşlatan Küre', cooldown: 8, use() {
+      const zone = { ...ahead(6), r: 3 }
+      game.slowZones.push(zone)
+      addEffect(disc(zone, zone.r, 0x8fe6ff, 0.6), 6, () => game.slowZones.splice(game.slowZones.indexOf(zone), 1))
+    } },
+    e: { name: 'Şifa Küresi', cooldown: 10, use() { healPlayer(40) } },
+    c: { name: 'Bariyer Küresi', cooldown: 12, use() {
+      const f = L.moveVector({ w: true }, game.yaw), p = ahead(4), wide = Math.abs(f.z) >= Math.abs(f.x)
+      // Box3 eksene bağlı olduğu için duvar da eksene hizalanır; çapraz duvar göründüğünden geniş çarpardı.
+      const wall = box(wide ? 5 : 0.3, 3, wide ? 0.3 : 5, std(0x7fe8d4, { transparent: true, opacity: 0.72, roughness: 0.15, emissive: 0x1d6b60 }), p.x, FLOOR_Y + 1.5, p.z)
+      const obstacle = addObstacle(wall)
+      addEffect(wall, 10, () => obstacles.splice(obstacles.indexOf(obstacle), 1))
+    } },
+    x: { name: 'Diriliş', cooldown: 30, use() { healPlayer(100) } },
+  } },
+}
+
+function useAbility(key) {
+  if (game.cooldowns[key] > 0) return
+  const ability = AGENTS[game.agent].abilities[key]
+  if (ability.use() === false) return
+  game.cooldowns[key] = ability.cooldown
+  playSound('ability')
+}
+function startDash(key) {
+  game.armed = false
+  game.dash = { ...L.dashVector(key, game.yaw), left: 0.2 }
+  game.cooldowns.e = AGENTS.jett.abilities.e.cooldown
+  playSound('ability')
+}
+
+const abilityEls = {}
+for (const key of ['q', 'e', 'c', 'x']) {
+  const el = document.createElement('div')
+  el.innerHTML = `<b>${key.toUpperCase()}<span></span></b><i style="font-style:normal"></i>`
+  $('abilities').append(el)
+  abilityEls[key] = el
+}
+function selectAgent(id) {
+  clearEffects()
+  game.agent = id
+  sleeve.color.set(AGENTS[id].color).multiplyScalar(0.5)
+  for (const key in abilityEls) abilityEls[key].querySelector('i').textContent = AGENTS[id].abilities[key].name
+}
+
+/* ---------- Geçmiş ---------- */
+const STORE = 'valo-aim-lab-history'
+function loadHistory() { try { return L.parseHistory(localStorage.getItem(STORE)) } catch { return [] } }
+function saveRecord() {
+  const { accuracy, hsPct, avgReaction } = L.summary(game.session)
+  const record = { date: new Date().toISOString(), mode: game.mode, weapon: game.weapon, score: game.session.score, accuracy, hsPct, avgReaction }
+  try { localStorage.setItem(STORE, JSON.stringify(L.addRecord(loadHistory(), record))) } catch { /* depolama kapalıysa kayıt tutulmaz */ }
+}
+function showHistory() {
+  const list = loadHistory(), el = $('history')
+  el.hidden = list.length === 0
+  if (!list.length) return
+  const mean = (values) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0
+  const make = (tag, ...children) => { const n = document.createElement(tag); n.append(...children); return n }
+  const row = (tag, cells) => make('tr', ...cells.map((c) => make(tag, c)))
+  const when = (d) => { const t = new Date(d); return isNaN(t) ? '-' : t.toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) }
+  const best = make('dl', ...[
+    ['En yüksek skor', String(Math.max(...list.map((r) => r.score)))],
+    ['Ortalama süre', `${mean(list.map((r) => r.avgReaction).filter((t) => t > 0)).toFixed(2)} sn`],
+    ['Kafadan vuruş', `%${mean(list.map((r) => r.hsPct)).toFixed(0)}`],
+  ].map(([k, v]) => make('div', make('dt', k), make('dd', v))))
+  best.className = 'result'
+  el.replaceChildren(make('h2', 'Geçmiş'), best, make('table',
+    make('thead', row('th', ['Tarih', 'Mod', 'Silah', 'Skor', 'İsabet', 'HS'])),
+    make('tbody', ...list.slice(0, 10).map((r) => row('td', [when(r.date), MODES[r.mode]?.name ?? '-', WEAPONS[r.weapon]?.name ?? '-',
+      String(r.score), `%${r.accuracy.toFixed(0)}`, `%${r.hsPct.toFixed(0)}`])))))
+}
+
+/* ---------- Akış: başlat, duraklat, bitir, menü ---------- */
+const attempt = (fn) => { try { fn()?.catch?.(() => {}) } catch { /* izin yoksa oyun kilitsiz ve pencerede sürer */ } }
+let releasing = false
+function requestLock() { if (!releasing && !touchMode) attempt(() => arena.requestPointerLock()) }
+function releaseLock() {
+  if (!document.pointerLockElement) return
+  releasing = true
+  document.exitPointerLock()
+}
+document.addEventListener('pointerlockchange', () => {
+  const had = game.locked
+  game.locked = document.pointerLockElement === arena
+  const active = game.phase === 'playing' && !game.menu
+  if (game.locked) { if (!active) releaseLock(); return }
+  if (releasing) { releasing = false; if (active) requestLock(); return }
+  if (had && active) pause()
+})
+
+function releaseInput() { game.keys = {}; game.trigger = game.aiming = false; view.aim = 0; fingers.clear(); $('stick').hidden = true }
+const fingers = new Map() // dokunan parmak -> görevi
+function showPanels() {
+  if (game.phase === 'idle') showHistory()
+  $('startPanel').hidden = game.phase !== 'idle'
+  $('pausePanel').hidden = game.phase !== 'paused'
+  $('resultPanel').hidden = game.phase !== 'result'
+  $('menuPanel').hidden = !game.menu
+  $('hud').hidden = game.phase === 'idle' || game.phase === 'result'
+  $('touch').hidden = game.phase !== 'playing' || game.menu !== null || !touchMode
+}
+function clearField() {
+  clearEffects()
+  releaseInput()
+  Object.assign(game, { menu: null, hp: 100, time: DURATION, clock: 0, pos: { x: 0, z: 0 }, height: 0, vy: 0, yaw: 0, pitch: 0, cooldown: 0, session: L.newSession() })
+  game.ammo = {}
+  game.botSpeed = MODES[game.mode].speed
+  game.botFire = MODES[game.mode].fire
+  buildCover()
+  game.bots.forEach((b) => { b.alive = false })
+  game.bots.forEach(spawnBot)
+}
+function startTraining() {
+  startAudio()
+  clearField()
+  game.phase = 'playing'
+  arena.classList.add('full')
+  // Önce kilit: tam ekran isteği tıklama iznini harcar, sonrasında istenen kilit reddedilir.
+  requestLock()
+  if (!document.fullscreenElement) attempt(() => arena.requestFullscreen().then(() => { if (touchMode) return screen.orientation.lock('landscape') }))
+  showPanels()
+}
+function leaveArena(phase) {
+  game.phase = phase
+  game.menu = null
+  releaseInput()
+  releaseLock()
+  arena.classList.remove('full')
+  if (document.fullscreenElement) attempt(() => document.exitFullscreen())
+  showPanels()
+}
+function endTraining() {
+  const s = L.summary(game.session)
+  clearEffects()
+  const rows = { Skor: game.session.score, Öldürme: game.session.kills, Ölüm: game.session.deaths,
+    İsabet: `%${s.accuracy.toFixed(0)}`, 'Kafadan vuruş': `%${s.hsPct.toFixed(0)}`, 'Ortalama süre': `${s.avgReaction.toFixed(2)} sn` }
+  $('result').innerHTML = Object.entries(rows).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
+  leaveArena('result')
+}
+function resetTraining() { clearField(); leaveArena('idle') }
+function pause() {
+  if (game.phase !== 'playing') return
+  game.phase = 'paused'
+  game.menu = null
+  releaseInput()
+  releaseLock()
+  showPanels()
+}
+function resume() {
+  game.phase = 'playing'
+  requestLock()
+  showPanels()
+}
+
+function openMenu(kind) {
+  game.menu = kind
+  releaseInput()
+  releaseLock()
+  const weapons = kind === 'weapon', groups = {}
+  for (const [id, item] of Object.entries(weapons ? WEAPONS : AGENTS)) (groups[weapons ? item.cls : item.role] ??= []).push([id, item])
+  $('menuTitle').textContent = weapons ? 'Silah seç' : 'Ajan seç'
+  $('menuItems').replaceChildren(...Object.entries(groups).map(([title, items]) => {
+    const group = document.createElement('div'), h = document.createElement('h3')
+    h.textContent = title
+    group.append(h, ...items.map(([id, item]) => {
+      const b = document.createElement('button'), info = document.createElement('small')
+      info.textContent = weapons ? `Kafa ${item.head}, gövde ${item.body}${item.pellets > 1 ? `, ${item.pellets} saçma` : ''}`
+        : Object.values(item.abilities).map((a) => a.name).join(', ')
+      b.append(item.name, info)
+      b.ariaPressed = String(id === (weapons ? game.weapon : game.agent))
+      b.onclick = () => { if (weapons) equipWeapon(id); else if (id !== game.agent) selectAgent(id); closeMenu() }
+      return b
+    }))
+    return group
+  }))
+  showPanels()
+}
+function closeMenu() {
+  game.menu = null
+  requestLock()
+  showPanels()
+}
+
+const actions = { start: startTraining, resume, end: endTraining, reset: resetTraining, closeMenu,
+  settings() { $('settingsPanel').hidden = false },
+  closeSettings() { $('settingsPanel').hidden = true },
+  defaults() { Object.assign(settings, L.DEFAULT_SETTINGS); saveSettings() } }
+function selectMode(id) {
+  game.mode = id
+  $('modeInfo').textContent = MODES[id].info
+  for (const b of $('modes').children) b.ariaPressed = String(b.dataset.mode === id)
+}
+for (const id in MODES) {
+  const b = document.createElement('button')
+  b.textContent = MODES[id].name
+  b.dataset.mode = id
+  b.onclick = () => selectMode(id)
+  $('modes').append(b)
+}
+selectMode('free')
+arena.addEventListener('click', (e) => {
+  const action = e.target.closest('[data-do]')?.dataset.do
+  if (action) actions[action]()
+  else if (game.phase === 'paused') resume()
+})
+
+/* ---------- Girdi ---------- */
+const MOVE = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd' }
+const ABILITY = { KeyQ: 'q', KeyE: 'e', KeyC: 'c', KeyX: 'x' }
+const MENU = { KeyB: 'weapon', F3: 'agent', KeyN: 'agent' }
+addEventListener('keydown', (e) => {
+  if (e.code === 'F3') e.preventDefault() // tarayıcının "sonrakini bul" araması açılmasın
+  if (game.phase !== 'playing') return
+  if (e.key === 'Meta') return releaseInput() // Mac, Cmd basılıyken diğer tuşların bırakıldığını bildirmez
+  if (e.metaKey || e.ctrlKey || e.altKey) return
+  if (e.code === 'Escape') { if (game.menu) closeMenu(); else pause(); return }
+  if (MENU[e.code]) {
+    e.preventDefault()
+    if (e.repeat) return
+    if (game.menu === MENU[e.code]) closeMenu(); else openMenu(MENU[e.code])
+    return
+  }
+  if (game.menu) return
+  const move = MOVE[e.code]
+  if (e.code === 'KeyR') reload()
+  else if (move) {
+    e.preventDefault()
+    game.keys[move] = true
+    if (game.armed && !e.repeat) startDash(move)
+  } else if (ABILITY[e.code] && !e.repeat) {
+    e.preventDefault()
+    useAbility(ABILITY[e.code])
+  }
+})
+addEventListener('keyup', (e) => { if (MOVE[e.code]) game.keys[MOVE[e.code]] = false })
+addEventListener('blur', releaseInput)
+function look(dx, dy, scale) {
+  const turn = scale * settings.sensitivity / zoomNow(), limit = 89 * Math.PI / 180
+  game.yaw -= dx * turn
+  game.pitch = Math.max(-limit, Math.min(limit, game.pitch - dy * turn))
+  view.swayX = Math.max(-1, Math.min(1, view.swayX - dx * 0.012))
+  view.swayY = Math.max(-1, Math.min(1, view.swayY + dy * 0.012))
+}
+document.addEventListener('mousemove', (e) => {
+  if (game.phase === 'playing' && !game.menu && !touchMode) look(e.movementX, e.movementY, 0.002)
+})
+const startAim = () => { game.aiming = WEAPONS[game.weapon].zoom > 1 && ammoNow().reloadLeft === 0 }
+arena.addEventListener('mousedown', (e) => {
+  if (game.phase !== 'playing' || game.menu || touchMode) return
+  if (!game.locked) requestLock()
+  if (e.button === 2) startAim()
+  if (e.button !== 0) return
+  game.trigger = true
+  fire()
+})
+addEventListener('mouseup', (e) => { if (e.button === 0) game.trigger = false; if (e.button === 2) game.aiming = false })
+arena.addEventListener('contextmenu', (e) => e.preventDefault())
+
+/* ---------- Dokunmatik ---------- */
+function setTouchMode(on) {
+  touchMode = on
+  document.body.classList.toggle('touch', on)
+  showPanels()
+}
+// Hem dokunmatik hem fareli cihazda son kullanılan geçerlidir
+addEventListener('pointerdown', (e) => { if ((e.pointerType === 'touch') !== touchMode) setTouchMode(!touchMode) }, true)
+
+const TOUCH = {
+  fire() { game.trigger = true; fire() },
+  aim() { if (game.aiming) game.aiming = false; else startAim() },
+  reload, pause,
+  weapon() { openMenu('weapon') },
+  agent() { openMenu('agent') },
+}
+let stick = { dx: 0, dy: 0 }
+function dashWithStick() {
+  if (!game.armed || !Object.values(game.keys).some(Boolean)) return
+  startDash(Math.abs(stick.dx) > Math.abs(stick.dy) ? (stick.dx < 0 ? 'a' : 'd') : (stick.dy < 0 ? 'w' : 's'))
+}
+const pad = $('touch')
+pad.addEventListener('pointerdown', (e) => {
+  e.preventDefault() // ardından gelecek sahte fare tıklaması ikinci kez ateş etmesin
+  const action = e.target.dataset.touch, box = pad.getBoundingClientRect()
+  const role = action === 'fire' ? 'fire' : action ? null : e.clientX - box.left < box.width * 0.45 ? 'move' : 'look'
+  if (role) {
+    pad.setPointerCapture(e.pointerId)
+    fingers.set(e.pointerId, { role, x: e.clientX, y: e.clientY })
+  }
+  if (role === 'move') {
+    $('stick').hidden = false
+    $('stick').style.left = `${e.clientX - box.left}px`
+    $('stick').style.top = `${e.clientY - box.top}px`
+    $('stick').firstChild.style.transform = ''
+  }
+  if (action) TOUCH[action]()
+})
+pad.addEventListener('pointermove', (e) => {
+  const f = fingers.get(e.pointerId)
+  if (!f) return
+  const dx = e.clientX - f.x, dy = e.clientY - f.y
+  if (f.role === 'move') {
+    stick = { dx, dy }
+    game.keys = L.stickKeys(dx, dy, 12)
+    const k = Math.min(1, 44 / (Math.hypot(dx, dy) || 1))
+    $('stick').firstChild.style.transform = `translate(${dx * k}px, ${dy * k}px)`
+    dashWithStick()
+  } else {
+    look(dx, dy, 0.005)
+    f.x = e.clientX
+    f.y = e.clientY
+  }
+})
+function liftFinger(e) {
+  const f = fingers.get(e.pointerId)
+  if (!f) return
+  fingers.delete(e.pointerId)
+  if (f.role === 'fire') game.trigger = false
+  if (f.role === 'move') { game.keys = {}; $('stick').hidden = true }
+}
+pad.addEventListener('pointerup', liftFinger)
+pad.addEventListener('pointercancel', liftFinger)
+for (const key in abilityEls) abilityEls[key].addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'touch' || game.phase !== 'playing' || game.menu) return
+  e.preventDefault()
+  useAbility(key)
+  dashWithStick()
+})
+matchMedia('(orientation: portrait)').addEventListener('change', (e) => { if (e.matches && touchMode) pause() })
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause() })
+
+/* ---------- Döngü ---------- */
+const zoomNow = () => 1 + (WEAPONS[game.weapon].zoom - 1) * view.aim
+function syncCamera() {
+  camera.fov = L.zoomFov(settings.fov, zoomNow())
+  camera.updateProjectionMatrix()
+  camera.position.set(game.pos.x, EYE + game.height, game.pos.z)
+  camera.rotation.set(game.pitch, game.yaw, 0)
+  camera.updateMatrixWorld()
+}
+function update(dt) {
+  game.clock += dt
+  game.time -= dt
+  if (game.time <= 0) { saveRecord(); return endTraining() }
+
+  let v = L.moveVector(game.keys, game.yaw), speed = L.speedAt(game.pos, game.slowZones), moveTime = dt
+  game.moving = game.dash !== null || v.x !== 0 || v.z !== 0
+  view.walk += Math.hypot(v.x, v.z) * speed * dt
+  if (game.dash) {
+    v = game.dash
+    speed = 30
+    moveTime = Math.min(dt, game.dash.left)
+    game.dash.left -= dt
+    if (game.dash.left <= 0) game.dash = null
+  }
+  game.pos = L.resolveMove(game.pos, { x: v.x * speed * moveTime, z: v.z * speed * moveTime },
+    [...obstacles, ...game.bots.filter((b) => b.alive).map((b) => L.boxAround(b.group.position.x, b.group.position.z, BOT_RADIUS))], RADIUS)
+  game.height += game.vy * dt
+  game.vy -= 15 * dt
+  if (game.height <= 0) { game.height = 0; game.vy = 0 }
+
+  for (const k in game.cooldowns) game.cooldowns[k] = Math.max(0, game.cooldowns[k] - dt)
+  for (const e of [...effects]) {
+    e.left -= dt
+    if (e.left > 0) e.tick?.(e, e.left / e.seconds)
+    else { effects.splice(effects.indexOf(e), 1); removeEffect(e, true) }
+  }
+  syncCamera()
+  for (const b of game.bots) {
+    if (b.alive) updateBot(b, dt)
+    else if (game.clock >= b.respawnAt) spawnBot(b)
+    else poseBot(b, dt)
+  }
+  game.hurt = Math.max(0, game.hurt - dt)
+  game.flash = Math.max(0, game.flash - dt)
+
+  L.tickReload(ammoNow(), game.weapon, dt)
+  game.cooldown = Math.max(-dt, game.cooldown - dt)
+  if (game.trigger && WEAPONS[game.weapon].auto) fire()
+  if (!game.trigger) game.cooldown = Math.max(0, game.cooldown)
+}
+function animateGun(dt) {
+  const ease = Math.exp(-dt * 9)
+  view.recoil *= Math.exp(-dt * 13)
+  view.swayX *= ease
+  view.swayY *= ease
+  view.aim += ((game.aiming ? 1 : 0) - view.aim) * (1 - Math.exp(-dt * 18))
+  const hip = 1 - view.aim
+  view.draw = Math.max(0, view.draw - dt / 0.35)
+  view.pump = Math.max(0, view.pump - dt / 0.6)
+  const pose = poseHands(), tilt = pose.tilt * hip, draw = view.draw * view.draw
+  view.flash = Math.max(0, view.flash - dt)
+  muzzleFlash.visible = view.flash > 0
+  const bob = hip * Math.sin(view.walk * 1.9) * 0.006
+  // Nişan alırken silahın üst çizgisi ekran ortasının hemen altına oturur
+  gunRig.position.set(HOLD.x * hip + view.swayX * 0.03 * hip + bob, HOLD.y * hip - (sightTop + 0.012) * view.aim + view.swayY * 0.02 * hip - Math.abs(bob) + tilt * 0.07 - draw * 0.3, HOLD.z + view.recoil * 0.07)
+  gunRig.rotation.set(view.recoil * 0.09 - view.swayY * 0.04 + tilt * 0.2 - draw * 0.9 + pose.bump * 0.06, view.swayX * 0.07 + tilt * 0.22, view.roll * 0.12 * view.recoil - tilt * 0.42 + draw * 0.3)
+}
+function setText(id, text) { const el = $(id); if (el.textContent !== text) el.textContent = text }
+function drawHud(dt) {
+  const s = L.summary(game.session)
+  setText('time', String(Math.ceil(game.time)))
+  setText('hp', String(game.hp))
+  const { rounds, reloadLeft } = ammoNow()
+  setText('ammo', reloadLeft > 0 ? 'Dolduruluyor' : `${rounds} / ${WEAPONS[game.weapon].mag}`)
+  setText('score', String(game.session.score))
+  setText('accuracy', `%${s.accuracy.toFixed(0)}`)
+  setText('hs', `%${s.hsPct.toFixed(0)}`)
+  markerLeft = Math.max(0, markerLeft - dt)
+  $('marker').style.opacity = Math.min(1, markerLeft * 10)
+  $('hurt').style.opacity = Math.min(1, game.hurt * 2)
+  const scoped = WEAPONS[game.weapon].scope && view.aim > 0.8
+  $('scope').hidden = !scoped
+  $('crosshair').hidden = scoped
+  gunRig.visible = !scoped
+  $('flash').style.opacity = Math.min(1, game.flash / 1.1)
+  for (const key in abilityEls) {
+    const left = game.cooldowns[key] || 0, el = abilityEls[key], label = el.querySelector('span')
+    const active = (key === 'e' && game.armed) || (key === 'x' && game.bladeBonus > 0)
+    el.className = `ability${active ? ' active' : left > 0 ? ' wait' : ''}`
+    const text = active ? 'Hazır' : left > 0 ? String(Math.ceil(left)) : ''
+    if (label.textContent !== text) label.textContent = text
+  }
+}
+
+new ResizeObserver(() => {
+  const w = arena.clientWidth, h = arena.clientHeight
+  renderer.setSize(w, h)
+  for (const c of [camera, gunCamera]) { c.aspect = w / h; c.updateProjectionMatrix() }
+}).observe(arena)
+
+let last = performance.now()
+renderer.setAnimationLoop((now) => {
+  const dt = L.clampDt(Math.max(0, (now - last) / 1000))
+  last = now
+  if (game.phase === 'playing' && !game.menu) { update(dt); animateGun(dt) }
+  syncCamera()
+  drawHud(dt)
+  renderer.clear()
+  renderer.render(scene, camera)
+  renderer.clearDepth()
+  renderer.render(gunScene, gunCamera)
+})
+
+for (const id of BOT_IDS) game.bots.push(makeBot(id))
+game.bots.forEach(spawnBot)
+equipWeapon(game.weapon)
+selectAgent(game.agent)
+setTouchMode(touchMode)
+</script>
+</body>
+</html>
